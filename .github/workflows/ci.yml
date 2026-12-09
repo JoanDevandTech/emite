@@ -24,5 +24,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # El runner es una máquina virtual: no da estadísticas de GPU (IOAccelerator) y no
+      # llega a codificar tres calidades en tiempo real. Esos dos tests piden un Mac real.
       - name: Test
-        run: cargo test --locked
+        run: cargo test --locked -- --skip lee_el_uso_de_gpu --skip multitrack_end_to_end
