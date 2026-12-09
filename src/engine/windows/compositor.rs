@@ -187,7 +187,8 @@ impl Compositor {
                 u.quad[2] = blur * k;
                 u.quad[3] = alpha;
             }
-            let person = layer.fx.person.as_ref().and_then(|mask| mask.texture()).map(|t| Plane::new(t, PlaneKind::Luma));
+            // La máscara llega en BGRA gris (ver `segment`): el shader lee su canal rojo.
+            let person = layer.fx.person.as_ref().and_then(|mask| mask.texture()).map(|t| Plane::new(t, PlaneKind::Bgra));
             if person.is_some() {
                 u.fx[1] = 1;
             }

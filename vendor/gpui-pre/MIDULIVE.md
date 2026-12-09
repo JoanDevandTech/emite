@@ -1,6 +1,6 @@
 # gpui-pre 0.3.12 parcheado
 
-Copia de `gpui-pre` 0.3.12 (crates.io) con dos cambios de rendimiento. Sólo incluye lo
+Copia de `gpui-pre` 0.3.12 (crates.io) con dos cambios de rendimiento y un arreglo. Sólo incluye lo
 necesario para compilar la librería (sin ejemplos, tests ni benchmarks). Archivos tocados:
 `src/tab_stop.rs`, `src/view.rs`, `src/window.rs` y `src/text_system/line_layout.rs`.
 
@@ -46,6 +46,15 @@ Ahora:
 Lo comprueban los tests `live_tick_only_rebuilds_the_live_stats` (sólo se rehacen las
 columnas que cambian) y `a_reused_dock_column_keeps_its_clicks` (una columna reutilizada
 mientras se rehace el panel sigue recibiendo clics y abre su menú).
+
+## 3. Zonas de control de ventana en tramos reutilizados (`window.rs`)
+
+`Window::reuse_paint` copiaba del frame anterior los listeners de ratón, los cursores y
+los manejadores de entrada, pero no `window_control_hitboxes`: las zonas que Windows usa
+para arrastrar la ventana y para sus botones (minimizar, maximizar, cerrar). Como la
+barra superior de Midulive es una vista cacheada y el preview repinta en cada frame, a
+partir del segundo frame la barra dejaba de mover la ventana. Ahora `PaintIndex` guarda
+también su tramo y `reuse_paint` lo copia.
 
 ## Al actualizar gpui-kit
 

@@ -61,6 +61,13 @@ YouTube, Twitch, Kick, Instagram, TikTok and X are trademarks of their respectiv
 only to identify each service, and is not affiliated with or endorsed by any of them. Some of the drawings come from
 [Simple Icons](https://simpleicons.org), which publishes them under CC0 1.0.
 
+### Person segmentation model (`resources/windows/selfie_segmentation_landscape.onnx`)
+
+MediaPipe Selfie Segmentation (landscape), by Google, under the Apache License 2.0
+(<https://github.com/google-ai-edge/mediapipe>, `mediapipe/modules/selfie_segmentation/`), in the ONNX conversion that
+onnx-community publishes (<https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape>,
+`onnx/model.onnx`), unmodified. Emite uses it on Windows to remove the camera background. The full text of the
+Apache License 2.0 is below, under Rust crates.
 ## Rust crates
 
 - [MIT License](#MIT) (374)
