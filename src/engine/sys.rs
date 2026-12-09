@@ -1,7 +1,14 @@
 //! Utilidades comunes sobre CoreFoundation / CoreVideo.
 
+#[cfg(target_os = "macos")]
 pub use platform::cf::{as_cfdict, dict, set_bool};
 pub use platform::cv::{BufferPool, ColorMatrix, PixelBuffer};
+// Formatos FourCC para el código compartido (sin depender de objc2_core_video).
+#[allow(unused_imports)]
+pub use platform::cv::{
+    kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_OneComponent8,
+};
 
 /// Rejilla común de presentación. Calcula cada límite desde el origen para que
 /// 60 fotogramas duren exactamente un segundo, también tras horas de emisión.
@@ -27,7 +34,7 @@ pub fn now_ns() -> u64 {
 /// ¿La imagen es negra (o casi)? Muestrea una rejilla de 48×27 puntos del plano
 /// de luma (NV12) o de los colores (BGRA): barato, sólo para avisos.
 pub fn is_black(frame: &PixelBuffer) -> bool {
-    use objc2_core_video::kCVPixelFormatType_32BGRA;
+    use platform::cv::kCVPixelFormatType_32BGRA;
     let (w, h) = (frame.width(), frame.height());
     if w == 0 || h == 0 {
         return false;
