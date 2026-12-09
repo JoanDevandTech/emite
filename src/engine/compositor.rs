@@ -9,34 +9,59 @@
 
 mod chat_feed;
 mod twitch_alerts;
+// Fuera de macOS: los mismos nombres, sin GPU ni rasterizador de textos.
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/compositor.rs"]
+mod windows;
+#[cfg(not(target_os = "macos"))]
+pub use self::windows::{MetalResources, PendingRender, image_size};
+#[cfg(not(target_os = "macos"))]
+use self::windows::*;
 
 
 use super::sys::{BufferPool, ColorMatrix, PixelBuffer};
 use crate::config::{
-    ChatHighlight, ChatMessage, ChatOverlayStyle, Countdown, CountdownFont, CountdownStyle, CountdownWeight, Mask, Scene, Source,
+    ChatHighlight, ChatMessage, ChatOverlayStyle, Countdown, CountdownStyle, Mask, Scene, Source,
     SourceKind, TwitchAlert, contain,
 };
+#[cfg(target_os = "macos")]
+use crate::config::{CountdownFont, CountdownWeight};
+#[cfg(target_os = "macos")]
 use objc2::rc::Retained;
+#[cfg(target_os = "macos")]
 use objc2::runtime::ProtocolObject;
+#[cfg(target_os = "macos")]
 use objc2_app_kit::{
     NSAttributedStringNSExtendedStringDrawing, NSFont, NSGraphicsContext, NSStringDrawingOptions,
 };
+#[cfg(target_os = "macos")]
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
+#[cfg(target_os = "macos")]
 use objc2_core_graphics::{CGBitmapContextCreateImage, CGColor, CGContext, CGImage, CGInterpolationQuality};
+#[cfg(target_os = "macos")]
 use objc2_core_image::CIImage;
+#[cfg(target_os = "macos")]
 use objc2_core_video::{
     CVPixelBufferGetHeightOfPlane, CVPixelBufferGetIOSurface, CVPixelBufferGetPixelFormatType,
-    CVPixelBufferGetWidthOfPlane, kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+    CVPixelBufferGetWidthOfPlane,
 };
+use super::sys::{kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange};
+#[cfg(target_os = "macos")]
+use super::sys::kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+#[cfg(target_os = "macos")]
 use objc2_foundation::{NSAttributedString, NSString, ns_string};
+#[cfg(target_os = "macos")]
 use platform::ci::ImageExt;
+#[cfg(target_os = "macos")]
 use platform::consts::{
     NSFontDescriptorSystemDesignRounded, NSFontDescriptorSystemDesignSerif, NSFontWeightBlack, NSFontWeightBold,
     NSFontWeightMedium, NSFontWeightRegular, NSFontWeightSemibold,
 };
+#[cfg(target_os = "macos")]
 use platform::metal::RenderEncoderExt;
+#[cfg(target_os = "macos")]
 use platform::text::{Line, LineFont};
+#[cfg(target_os = "macos")]
 use objc2_metal::{
     MTLBlendFactor, MTLBlendOperation, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue,
     MTLCommandBufferStatus, MTLCompileOptions, MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary, MTLLoadAction, MTLPixelFormat,
@@ -45,9 +70,11 @@ use objc2_metal::{
     MTLSamplerState, MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
     MTLViewport,
 };
+#[cfg(target_os = "macos")]
 use dispatch2::{DispatchQueue, DispatchRetained};
 use std::collections::HashMap;
 
+#[cfg(target_os = "macos")]
 const SHADERS: &str = r#"
 #include <metal_stdlib>
 using namespace metal;
@@ -301,6 +328,7 @@ fragment float4 box_fragment(BoxOut in [[stage_in]],
 }
 "#;
 
+#[cfg(target_os = "macos")]
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Uniforms {
@@ -315,6 +343,7 @@ struct Uniforms {
     fx: [i32; 4],
 }
 
+#[cfg(target_os = "macos")]
 impl Uniforms {
     fn set_nv12(&mut self, bt601: bool, video_range: bool, p3: bool) {
         self.modes[0] = 2;
@@ -498,10 +527,14 @@ enum ImageDetail {
     TwitchAlert(std::sync::Arc<TwitchAlert>, f32),
 }
 
+#[cfg(target_os = "macos")]
 type Device = Retained<ProtocolObject<dyn MTLDevice>>;
+#[cfg(target_os = "macos")]
 type CommandBuffer = ProtocolObject<dyn MTLCommandBuffer>;
+#[cfg(target_os = "macos")]
 type Texture = Retained<ProtocolObject<dyn MTLTexture>>;
 
+#[cfg(target_os = "macos")]
 #[derive(Clone)]
 pub struct MetalResources {
     device: Device,
@@ -540,10 +573,13 @@ type ImageCache = std::rc::Rc<std::cell::RefCell<SharedImages>>;
 
 // Sólo guarda descriptores. Las superficies de captura y de los pools conservan
 // su ciclo de vida aunque cambien las resoluciones o desaparezca una fuente.
+#[cfg(target_os = "macos")]
 type TextureLayout = (MTLPixelFormat, usize, usize, MTLTextureUsage);
+#[cfg(target_os = "macos")]
 const MAX_TEXTURE_LAYOUTS: usize = 24;
 
 /// Envío a Metal ya encolado (`commit`), pendiente de `waitUntilCompleted`.
+#[cfg(target_os = "macos")]
 pub struct PendingRender {
     command: Retained<CommandBuffer>,
     buffer: PixelBuffer,
@@ -556,11 +592,14 @@ pub struct Compositor {
     out_pool: Option<BufferPool>,
     preview_pool: Option<BufferPool>,
     card_pool: Option<BufferPool>,
+    #[cfg(target_os = "macos")]
     tex_cache: Option<platform::metal::MetalTextureCache>,
+    #[cfg(target_os = "macos")]
     in_flight_textures: Vec<platform::metal::CachedTexture>,
     frames_since_flush: u32,
     cache: ImageCache,
     seen_loaded_seq: u64,
+    #[cfg(target_os = "macos")]
     descriptors: std::collections::VecDeque<(TextureLayout, Retained<MTLTextureDescriptor>)>,
     /// Copias reducidas de las texturas que se reducen mucho (ver `reduce_strong_downscales`).
     reduced_pool: Vec<Texture>,
@@ -594,6 +633,7 @@ pub struct Compositor {
     twitch_preview_only: bool,
 }
 
+#[cfg(target_os = "macos")]
 fn build_pipeline(
     device: &ProtocolObject<dyn MTLDevice>,
     library: &ProtocolObject<dyn MTLLibrary>,
@@ -623,6 +663,7 @@ fn build_pipeline(
     }
 }
 
+#[cfg(target_os = "macos")]
 fn build_reduce_pipeline(
     device: &ProtocolObject<dyn MTLDevice>,
     library: &ProtocolObject<dyn MTLLibrary>,
@@ -643,6 +684,7 @@ fn build_reduce_pipeline(
     }
 }
 
+#[cfg(target_os = "macos")]
 impl MetalResources {
     pub fn prepare() -> Option<Self> {
         let start = std::time::Instant::now();
@@ -678,6 +720,7 @@ impl MetalResources {
 
 impl Compositor {
     pub fn new(metal: MetalResources) -> Self {
+        #[cfg(target_os = "macos")]
         let tex_cache = platform::metal::MetalTextureCache::new(&metal.device);
         Self {
             metal,
@@ -685,11 +728,14 @@ impl Compositor {
             out_pool: None,
             preview_pool: None,
             card_pool: None,
+            #[cfg(target_os = "macos")]
             tex_cache,
+            #[cfg(target_os = "macos")]
             in_flight_textures: Vec::with_capacity(16),
             frames_since_flush: 0,
             cache: ImageCache::default(),
             seen_loaded_seq: 0,
+            #[cfg(target_os = "macos")]
             descriptors: Default::default(),
             reduced_pool: Vec::new(),
             warned_format: false,
@@ -711,6 +757,7 @@ impl Compositor {
     }
 
     /// Dispositivo Metal con el que compone.
+    #[cfg(target_os = "macos")]
     pub fn renderer(&self) -> super::gpu::Renderer {
         super::gpu::Renderer::Metal { name: self.metal.device.name().to_string(), registry_id: self.metal.device.registryID() }
     }
@@ -732,7 +779,9 @@ impl Compositor {
         if !program && !preview {
             self.card_pool = None;
             self.feeds.clear();
+            #[cfg(target_os = "macos")]
             self.in_flight_textures.clear();
+            #[cfg(target_os = "macos")]
             if let Some(cache) = &self.tex_cache {
                 cache.flush();
             }
@@ -1043,6 +1092,7 @@ impl Compositor {
     /// coma frames del directo. Mientras tanto no se dibuja (aparece unos
     /// frames después) y `waiting_for_images` pide seguir componiendo.
     fn file_image(&mut self, source: &Source, path: &str) -> Option<std::rc::Rc<Raster>> {
+        #[cfg(target_os = "macos")]
         static IMAGE_QUEUE: std::sync::LazyLock<DispatchRetained<DispatchQueue>> =
             std::sync::LazyLock::new(|| DispatchQueue::new("dev.midu.midulive.images", None));
         let mut cache = self.cache.borrow_mut();
@@ -1069,6 +1119,7 @@ impl Compositor {
             entries.clear();
             let (tx, rx) = std::sync::mpsc::sync_channel(1);
             let path = path.to_string();
+            #[cfg(target_os = "macos")]
             IMAGE_QUEUE.exec_async(move || {
                 let buffer = objc2::rc::autoreleasepool(|_| {
                     let device = MTLCreateSystemDefaultDevice()?;
@@ -1076,6 +1127,8 @@ impl Compositor {
                 });
                 let _ = tx.send(buffer);
             });
+            #[cfg(not(target_os = "macos"))]
+            load_image_async(path, tx);
             entries.push(CachedImage {
                 kind: source.kind.clone(),
                 detail: ImageDetail::Static,
@@ -1162,6 +1215,7 @@ impl Compositor {
 }
 
 /// Dibuja una imagen de CoreImage en un buffer BGRA premultiplicado con `device`.
+#[cfg(target_os = "macos")]
 fn rasterize_on(device: &ProtocolObject<dyn MTLDevice>, image: Retained<CIImage>) -> Option<PixelBuffer> {
     let extent = image.bounds();
     let (w, h) = (extent.size.width.ceil(), extent.size.height.ceil());
@@ -1200,6 +1254,7 @@ impl Compositor {
 
     /// Encola la composición de un fotograma en la GPU (`commit`) sin esperar aún:
     /// permite encadenar ambos lienzos en la misma cola Metal antes de esperar.
+    #[cfg(target_os = "macos")]
     pub fn submit_frame(
         &mut self,
         layers: &[Layer],
@@ -1225,6 +1280,7 @@ impl Compositor {
         self.complete_render(pending)
     }
 
+    #[cfg(target_os = "macos")]
     pub fn submit_transition(
         &mut self,
         first: &[Layer],
@@ -1263,6 +1319,7 @@ impl Compositor {
         self.commit_frame(&layers, target, preview_size, command)
     }
 
+    #[cfg(target_os = "macos")]
     fn encode_layers(&mut self, layers: &[Layer], target: Target, command: &CommandBuffer) -> Option<(PixelBuffer, [Texture; 2])> {
         let buffer = match target {
             Target::Program => {
@@ -1280,6 +1337,7 @@ impl Compositor {
         Some((buffer, targets))
     }
 
+    #[cfg(target_os = "macos")]
     fn commit_frame(
         &mut self,
         layers: &[Layer],
@@ -1303,6 +1361,7 @@ impl Compositor {
         Some(PendingRender { command, buffer, preview })
     }
 
+    #[cfg(target_os = "macos")]
     pub fn complete_render(&mut self, pending: PendingRender) -> Option<(PixelBuffer, Option<PixelBuffer>)> {
         pending.command.waitUntilCompleted();
         self.in_flight_textures.clear();
@@ -1347,6 +1406,7 @@ impl Compositor {
         self.render(&[layer], Target::Preview(pw, ph))
     }
 
+    #[cfg(target_os = "macos")]
     fn nv12_textures(&mut self, buffer: &PixelBuffer, usage: MTLTextureUsage) -> Option<[Texture; 2]> {
         Some([
             self.plane_texture(buffer, 0, MTLPixelFormat::R8Unorm, usage)?,
@@ -1354,6 +1414,7 @@ impl Compositor {
         ])
     }
 
+    #[cfg(target_os = "macos")]
     fn plane_texture(&mut self, buffer: &PixelBuffer, plane: usize, format: MTLPixelFormat, usage: MTLTextureUsage) -> Option<Texture> {
         let width = CVPixelBufferGetWidthOfPlane(&buffer.0, plane);
         let height = CVPixelBufferGetHeightOfPlane(&buffer.0, plane);
@@ -1369,6 +1430,7 @@ impl Compositor {
         self.uncached_plane_texture(buffer, plane, format, width, height, usage)
     }
 
+    #[cfg(target_os = "macos")]
     fn uncached_plane_texture(
         &mut self,
         buffer: &PixelBuffer,
@@ -1394,6 +1456,7 @@ impl Compositor {
         self.metal.device.newTextureWithDescriptor_iosurface_plane(descriptor, &surface, plane)
     }
 
+    #[cfg(target_os = "macos")]
     fn draw(&mut self, layers: &[Layer], planes: &[Texture; 2], command: &CommandBuffer, target: Format) -> Option<()> {
         let (cw, ch) = (self.canvas.0 as f32, self.canvas.1 as f32);
         // Píxeles de destino por píxel de lienzo (para el antialias de las formas).
@@ -1560,6 +1623,7 @@ impl Compositor {
 
 /// Una capa lista para dibujar: sus uniformes y sus texturas (plano principal,
 /// croma y máscara de la persona).
+#[cfg(target_os = "macos")]
 type PreparedLayer = (Uniforms, Option<Texture>, Option<Texture>, Option<Texture>);
 
 /// Texturas reducidas que se conservan para los frames siguientes.
@@ -1567,6 +1631,7 @@ const REDUCED_POOL_MAX: usize = 6;
 
 /// Reducción (texels de origen por píxel de destino, en el eje mayor) con la
 /// que se dibujará `texture` en la capa.
+#[cfg(target_os = "macos")]
 fn downscale(uniforms: &Uniforms, texture: &Texture) -> f32 {
     let [u0, v0, u1, v1] = uniforms.region;
     let sx = (u1 - u0).abs() * texture.width() as f32 / uniforms.quad[0].max(1.0);
@@ -1583,6 +1648,7 @@ fn reduction_factor(scale: f32) -> usize {
     1 << levels
 }
 
+#[cfg(target_os = "macos")]
 impl Compositor {
     /// Las texturas que se reducen más de 2,5× (una pantalla 4K en un recuadro
     /// o en el lienzo vertical) se sustituyen por una copia reducida por bloques
@@ -1651,6 +1717,7 @@ fn is_bt601(frame: &PixelBuffer) -> bool {
     frame.is_bt601()
 }
 
+#[cfg(target_os = "macos")]
 fn load_image(path: &str) -> Option<Retained<CIImage>> {
     if path.is_empty() || !std::path::Path::new(path).is_file() {
         return None;
@@ -1659,6 +1726,7 @@ fn load_image(path: &str) -> Option<Retained<CIImage>> {
 }
 
 /// Tamaño en píxeles de una imagen en disco.
+#[cfg(target_os = "macos")]
 pub fn image_size(path: &str) -> Option<(f32, f32)> {
     objc2::rc::autoreleasepool(|_| {
         let extent = load_image(path)?.bounds();
@@ -1678,11 +1746,13 @@ pub fn image_size(path: &str) -> Option<(f32, f32)> {
 // (medir no necesita contexto), así que los tamaños no cambian.
 
 /// Texto listo para dibujar con su caja.
+#[cfg(target_os = "macos")]
 struct TextBlock {
     content: TextContent,
     extent: CGRect,
 }
 
+#[cfg(target_os = "macos")]
 enum TextContent {
     /// Con AppKit y la caja que le da CoreImage. No vale en segundo plano.
     AppKit(Retained<NSAttributedString>),
@@ -1691,6 +1761,7 @@ enum TextContent {
 }
 
 /// Rectángulo redondeado relleno de un color.
+#[cfg(target_os = "macos")]
 struct Fill {
     rect: CGRect,
     rgb: u32,
@@ -1698,6 +1769,7 @@ struct Fill {
     radius: f64,
 }
 
+#[cfg(target_os = "macos")]
 impl Fill {
     /// Ocupa toda la tarjeta (el fondo).
     fn whole(size: (f64, f64), rgb: u32, alpha: f64, radius: f64) -> Self {
@@ -1707,6 +1779,7 @@ impl Fill {
 
 /// Imagen hecha de rectángulos redondeados (el primero, el fondo) y textos
 /// encima, en coordenadas con el origen abajo a la izquierda (como CoreImage).
+#[cfg(target_os = "macos")]
 struct Card {
     size: (f64, f64),
     /// Se pintan en orden, antes que las imágenes y los textos.
@@ -1718,12 +1791,14 @@ struct Card {
     shadow: f64,
 }
 
+#[cfg(target_os = "macos")]
 struct CardImage {
     image: CFRetained<CGImage>,
     rect: CGRect,
     radius: f64,
 }
 
+#[cfg(target_os = "macos")]
 impl CardImage {
     /// `image` entera y centrada en `area`, sin deformarla.
     fn contained(image: CFRetained<CGImage>, area: CGRect) -> Self {
@@ -1736,6 +1811,7 @@ impl CardImage {
     }
 }
 
+#[cfg(target_os = "macos")]
 impl Card {
     /// Un texto suelto, del tamaño de su caja.
     fn text(block: TextBlock) -> Self {
@@ -1750,16 +1826,19 @@ impl Card {
 
 /// Crea, mide o dibuja textos de AppKit, de uno en uno: si dos hilos sueltan una
 /// `NSFont` a la vez (la interfaz también mide cuentas atrás), el proceso puede caer.
+#[cfg(target_os = "macos")]
 fn appkit_text<T>(work: impl FnOnce() -> T) -> T {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     objc2::rc::autoreleasepool(|_| work())
 }
 
+#[cfg(target_os = "macos")]
 fn attributed(text: &str, font: &NSFont, rgb: u32) -> Retained<NSAttributedString> {
     platform::text::attributed(text, font, rgb)
 }
 
+#[cfg(target_os = "macos")]
 fn text_block(text: &str, font: &NSFont, rgb: u32) -> Option<TextBlock> {
     if text.is_empty() {
         return None;
@@ -1770,6 +1849,7 @@ fn text_block(text: &str, font: &NSFont, rgb: u32) -> Option<TextBlock> {
 }
 
 /// Como `text_block`, en una línea y desde cualquier hilo.
+#[cfg(target_os = "macos")]
 fn line_block(text: &str, font: &LineFont, rgb: u32) -> Option<TextBlock> {
     if text.is_empty() {
         return None;
@@ -1779,12 +1859,14 @@ fn line_block(text: &str, font: &LineFont, rgb: u32) -> Option<TextBlock> {
     Some(TextBlock { content: TextContent::Line(line), extent })
 }
 
+#[cfg(target_os = "macos")]
 fn text_card(text: &str, size: f32, rgb: u32) -> Option<Card> {
     let font = NSFont::boldSystemFontOfSize(size.clamp(4.0, 2000.0) as f64);
     text_block(text, &font, rgb).map(Card::text)
 }
 
 /// Contexto de mapa de bits BGRA premultiplicado (el formato de las fuentes).
+#[cfg(target_os = "macos")]
 fn bgra_context(w: usize, h: usize) -> Option<CFRetained<CGContext>> {
     let color_space = platform::cg::srgb()?;
     // kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little = BGRA premultiplicado.
@@ -1793,6 +1875,7 @@ fn bgra_context(w: usize, h: usize) -> Option<CFRetained<CGContext>> {
 
 /// Dibuja `block` con su caja empezando en `origin`, como CoreImage: sin
 /// suavizado de fuentes (que engorda los trazos sobre fondo transparente).
+#[cfg(target_os = "macos")]
 fn draw_text(ctx: &CGContext, block: &TextBlock, origin: CGPoint) {
     CGContext::set_should_smooth_fonts(Some(ctx), false);
     CGContext::set_allows_font_smoothing(Some(ctx), false);
@@ -1813,6 +1896,7 @@ fn draw_text(ctx: &CGContext, block: &TextBlock, origin: CGPoint) {
 }
 
 /// El texto rasterizado a su tamaño (como la imagen del generador de CoreImage).
+#[cfg(target_os = "macos")]
 fn text_bitmap(block: &TextBlock) -> Option<CFRetained<CGImage>> {
     let (w, h) = (block.extent.size.width.ceil() as usize, block.extent.size.height.ceil() as usize);
     let ctx = bgra_context(w.max(1), h.max(1))?;
@@ -1822,12 +1906,14 @@ fn text_bitmap(block: &TextBlock) -> Option<CFRetained<CGImage>> {
 
 /// Rasteriza `card` en un buffer BGRA premultiplicado con IOSurface.
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 fn rasterize_card(card: &Card) -> Option<PixelBuffer> {
     let mut pool = None;
     rasterize_card_with_pool(card, &mut pool)
 }
 
 /// Pinta los fondos, las imágenes y los textos de `card`.
+#[cfg(target_os = "macos")]
 fn paint_card(ctx: &CGContext, card: &Card) {
     for &Fill { rect, rgb, alpha, radius } in &card.fills {
         let color = CGColor::new_srgb(
@@ -1867,6 +1953,7 @@ fn paint_card(ctx: &CGContext, card: &Card) {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn rasterize_card_with_pool(card: &Card, cached_pool: &mut Option<BufferPool>) -> Option<PixelBuffer> {
     let (w, h) = (card.size.0.ceil(), card.size.1.ceil());
     if !(w.is_finite() && h.is_finite()) || w < 1.0 || h < 1.0 || w > 16384.0 || h > 16384.0 {
@@ -1999,11 +2086,13 @@ const LEAD: char = '\u{FFFB}';
 /// El texto del mensaje con `EMOTE` en lugar de cada emoji con imagen, y esas
 /// imágenes en orden. Las que no se pueden leer se quedan como texto; las que aún
 /// no han llegado (sin bytes), como un hueco.
+#[cfg(target_os = "macos")]
 fn chat_text(chat: &ChatHighlight) -> (String, Vec<Option<CFRetained<CGImage>>>) {
     rich_text(&chat.text, &chat.emotes)
 }
 
 /// Ver `chat_text`.
+#[cfg(target_os = "macos")]
 fn rich_text(
     message: &str,
     emotes: &[(std::ops::Range<usize>, std::sync::Arc<[u8]>)],
@@ -2029,6 +2118,7 @@ fn rich_text(
 /// de su color con su inicial) y su nombre (en ese color, que la interfaz ya aclara), y
 /// debajo el texto partido en líneas de como mucho `max_width` píxeles, todo
 /// sobre una caja redondeada oscura.
+#[cfg(target_os = "macos")]
 fn chat_card(chat: &ChatHighlight, style: &ChatOverlayStyle, max_width: f32) -> Option<Card> {
     let size = style.size.clamp(8.0, 400.0) as f64;
     let (pad_x, pad_y) = ((size * 0.7).round(), (size * 0.6).round());
@@ -2086,6 +2176,7 @@ fn emote_size(size: f64) -> f64 {
 /// Reparte el texto de un mensaje (ver `chat_text`) en líneas de como mucho
 /// `max` píxeles, con sus textos (los crea `block`, a tamaño `size`) y emojis
 /// colocados. Si empieza por `LEAD`, deja ahí un hueco de ancho `lead`.
+#[cfg(target_os = "macos")]
 fn chat_lines(text: &str, size: f64, max: f64, lead: f64, block: impl Fn(&str) -> Option<TextBlock>) -> Vec<ChatCardLine> {
     let (emote, space) = (emote_size(size), (size * 0.28).round());
     // Reparte una línea en textos y emojis (`None`), cada uno con su x; y su ancho.
@@ -2123,6 +2214,7 @@ fn chat_lines(text: &str, size: f64, max: f64, lead: f64, block: impl Fn(&str) -
         .collect()
 }
 
+#[cfg(target_os = "macos")]
 impl Card {
     /// Pone las líneas de un mensaje, con sus emojis en orden, desde `top` hacia abajo.
     fn add_lines(&mut self, lines: Vec<ChatCardLine>, emotes: Vec<Option<CFRetained<CGImage>>>, left: f64, mut top: f64) {
@@ -2145,6 +2237,7 @@ impl Card {
 }
 
 /// Línea del mensaje: textos y emojis (`None`), cada uno con su x.
+#[cfg(target_os = "macos")]
 struct ChatCardLine {
     parts: Vec<(f64, Option<TextBlock>)>,
     width: f64,
@@ -2155,6 +2248,7 @@ struct ChatCardLine {
 
 /// Tamaño de la tarjeta de un mensaje (para pruebas).
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 pub fn chat_size(chat: &ChatHighlight, style: &ChatOverlayStyle, max_width: f32) -> Option<(f32, f32)> {
     appkit_text(|| chat_card(chat, style, max_width).map(|card| card.pixel_size()))
 }
@@ -2162,6 +2256,7 @@ pub fn chat_size(chat: &ChatHighlight, style: &ChatOverlayStyle, max_width: f32)
 // ---------- Cuenta atrás ----------
 
 /// Fuente de la cuenta atrás, siempre con cifras de ancho fijo.
+#[cfg(target_os = "macos")]
 fn countdown_font(style: &CountdownStyle) -> Retained<NSFont> {
     let size = style.size.clamp(4.0, 2000.0) as f64;
     let weight = match style.weight {
@@ -2184,6 +2279,7 @@ fn countdown_font(style: &CountdownStyle) -> Retained<NSFont> {
 }
 
 /// Texto de la cuenta atrás con su caja de fondo opcional (esquinas redondeadas).
+#[cfg(target_os = "macos")]
 fn countdown_card(text: &str, style: &CountdownStyle) -> Option<Card> {
     let block = text_block(text, &countdown_font(style), style.rgb)?;
     if !style.background {
@@ -2216,11 +2312,13 @@ mod chat_tests {
     use super::*;
 
     /// Capas de la tarjeta del chat: (sombra, tarjeta).
+    #[cfg(target_os = "macos")]
     fn chat_layers(comp: &mut Compositor, scene: &Scene) -> (Layer, Layer) {
         let mut layers = comp.compose(scene, |_| None).into_iter();
         (layers.next().expect("sombra"), layers.next().expect("tarjeta"))
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn chat_enters_animated_and_centers_on_vertical() {
         objc2::rc::autoreleasepool(|_| {
@@ -2302,6 +2400,7 @@ mod chat_tests {
         assert!(wrap_lines("   ", 50.0, measure).is_empty());
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn chat_card_wraps_to_width() {
         let style = ChatOverlayStyle::default();
@@ -2314,6 +2413,7 @@ mod chat_tests {
     }
 
     /// `MIDULIVE_CHAT_PNG=/ruta.png cargo test -- --ignored chat_card_png`: guarda la tarjeta para verla.
+    #[cfg(target_os = "macos")]
     #[test]
     #[ignore]
     fn chat_card_png() {
@@ -2339,6 +2439,7 @@ mod chat_tests {
 }
 
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 mod countdown_tests {
     use super::*;
 
@@ -2391,6 +2492,7 @@ mod countdown_tests {
 /// Los textos se rasterizan con CoreGraphics: deben dar los mismos tamaños y
 /// (salvo redondeos) los mismos píxeles que la composición con CoreImage.
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 mod core_image_parity {
     use super::*;
 
@@ -2512,6 +2614,7 @@ mod core_image_parity {
 }
 
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 mod preview_tests {
     use super::*;
 
@@ -2647,6 +2750,7 @@ mod preview_tests {
 }
 
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 mod image_cache_tests {
     use super::*;
     use crate::config::{Scene, Source};
