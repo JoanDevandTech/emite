@@ -1,6 +1,6 @@
 name: CI
 
-# Cada PR (y main tras cada merge) compila y pasa los tests en macOS.
+# Cada PR (y main tras cada merge) compila y pasa los tests en macOS, y compila en Windows.
 on:
   pull_request:
   push:
@@ -26,3 +26,21 @@ jobs:
 
       - name: Test
         run: cargo test --locked
+
+  # Windows aún no tiene backends (sin vídeo ni audio): sólo se comprueba que compila.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      # aws-lc-sys (de rustls) ensambla con NASM en Windows x86_64 y el runner no lo trae:
+      # con esto usa los objetos ya ensamblados que incluye el crate (si hay NASM, gana NASM).
+      AWS_LC_SYS_PREBUILT_NASM: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check
+        run: cargo check --locked
