@@ -1,16 +1,13 @@
 //! Gemelo de la parte de macOS del compositor: la escena se resuelve igual
-//! (capas, animaciones, cachés), pero aún no hay GPU ni rasterizador de textos.
+//! (capas, animaciones, cachés), pero aún no hay GPU.
 //!
 //! `MetalResources::prepare` devuelve `None`, así que el motor se queda en
 //! `Renderer::Failed` (como un Mac sin Metal) y no llega a crear ningún
-//! `Compositor`: lo que sólo existe con GPU no se puede construir. Los textos y
-//! las tarjetas no se rasterizan y las imágenes de archivo no se cargan; todo
-//! sale por los `None` que el código compartido ya maneja.
+//! `Compositor`: lo que sólo existe con GPU no se puede construir. Textos,
+//! tarjetas e imágenes de archivo ya se rasterizan en la CPU (`text.rs`).
 
 use super::*;
-use crate::config::{ChatFeed, Platform, TwitchAlertStyle};
 use std::convert::Infallible;
-use std::sync::mpsc::SyncSender;
 
 // ---------- GPU ----------
 
@@ -293,102 +290,18 @@ impl Compositor {
     }
 }
 // ---------- Textos y tarjetas ----------
+//
+// Con DirectWrite, Direct2D y WIC (ver `text.rs`), con la maquetación de macOS.
 
-/// Tarjeta ya maquetada: sin rasterizador de textos no se maqueta ninguna.
-pub(super) struct Card {
-    /// Tamaño en píxeles, como en macOS (lo lee la columna del chat).
-    pub(super) size: (f64, f64),
-    never: Infallible,
-}
-
-impl Card {
-    pub(super) fn pixel_size(&self) -> (f32, f32) {
-        match self.never {}
-    }
-}
-
-/// Sin AppKit no hay nada que hacer de uno en uno: el trabajo se hace tal cual.
-pub(super) fn appkit_text<T>(work: impl FnOnce() -> T) -> T {
-    work()
-}
-
-pub(super) fn text_card(_text: &str, _size: f32, _rgb: u32) -> Option<Card> {
-    None
-}
-
-pub(super) fn countdown_card(_text: &str, _style: &CountdownStyle) -> Option<Card> {
-    None
-}
-
-pub(super) fn chat_card(_chat: &ChatHighlight, _style: &ChatOverlayStyle, _max_width: f32) -> Option<Card> {
-    None
-}
-
-pub(super) fn alert_card(_alert: &TwitchAlert, _style: &TwitchAlertStyle, _max_width: f32) -> Option<Card> {
-    None
-}
-
-pub(super) fn message_card(
-    _message: &ChatMessage,
-    _style: &ChatFeed,
-    _width: f64,
-    _logo: Option<Infallible>,
-) -> Option<Card> {
-    None
-}
-
-pub(super) fn rasterize_card_with_pool(card: &Card, _cached_pool: &mut Option<BufferPool>) -> Option<PixelBuffer> {
-    match card.never {}
-}
-
-pub(super) fn paint_card(_ctx: &Infallible, card: &Card) {
-    match card.never {}
-}
-
-/// Imagen BGRA de un mensaje del chat: sin rasterizador no se dibuja ninguna.
-pub(super) enum Bitmap {}
-
-impl Bitmap {
-    pub(super) fn draw(_width: usize, _height: usize, _paint: impl FnOnce(&Infallible)) -> Option<Self> {
-        None
-    }
-
-    pub(super) fn width(&self) -> usize {
-        match *self {}
-    }
-
-    pub(super) fn height(&self) -> usize {
-        match *self {}
-    }
-
-    pub(super) fn row(&self, _y: usize) -> Option<&[u8]> {
-        match *self {}
-    }
-}
-
-/// Logos de las plataformas: sin decodificador de imágenes no hay ninguno.
-#[derive(Default)]
-pub(super) struct Logos;
-
-impl Logos {
-    pub(super) fn get(&mut self, _platform: Platform) -> Option<Infallible> {
-        None
-    }
-}
+#[path = "text.rs"]
+mod text;
+pub use self::text::image_size;
+pub(super) use self::text::{
+    Bitmap, Card, Logos, alert_card, appkit_text, chat_card, countdown_card, load_image_async, message_card,
+    paint_card, rasterize_card_with_pool, text_card,
+};
 
 // ---------- Imágenes y trabajo de fondo ----------
-
-/// Tamaño en píxeles de una imagen en disco: sin decodificador no se puede leer.
-pub fn image_size(_path: &str) -> Option<(f32, f32)> {
-    None
-}
-
-/// Carga la imagen de archivo `path` y la manda por `tx` (en macOS, en una cola
-/// serie). Sin decodificador de imágenes llega `None`, como un archivo que no se
-/// puede leer.
-pub(super) fn load_image_async(_path: String, tx: SyncSender<Option<PixelBuffer>>) {
-    let _ = tx.send(None);
-}
 
 /// Trabajo de fondo sin plazo, como la cola global «utility» de GCD en macOS.
 pub(super) fn utility_async(work: impl FnOnce() + Send + 'static) {

@@ -18,6 +18,8 @@ libc = "0.2.191"
 # Misma versión que ya fija Cargo.lock por el backend de Windows de GPUI.
 [target.'cfg(windows)'.dependencies]
 windows-core = "=0.62.2"
+# La que usa `windows` 0.62.2 (`Vector2` de Direct2D).
+windows-numerics = "=0.3.1"
 windows = { version = "=0.62.2", features = [
     "Foundation",
     "Graphics",
@@ -26,12 +28,16 @@ windows = { version = "=0.62.2", features = [
     "Graphics_DirectX_Direct3D11",
     "Win32_Devices_Display",
     "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D_Fxc",
     "Win32_Graphics_Direct3D11",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
     "Win32_Media_MediaFoundation",
     "Win32_System_Com",
     "Win32_System_Ole",
