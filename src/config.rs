@@ -885,6 +885,7 @@ impl Default for BrowserSource {
 
 impl BrowserSource {
     /// URL lista para cargar: añade `https://` si falta y acepta rutas locales.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn resolved_url(&self) -> Option<String> {
         let url = self.url.trim();
         if url.is_empty() {
@@ -2413,6 +2414,8 @@ mod canvas_tests {
         assert_eq!(url("streamlabs.com/alert"), Some("https://streamlabs.com/alert".into()));
         assert_eq!(url("http://localhost:3000"), Some("http://localhost:3000".into()));
         assert_eq!(url("/Users/yo/overlay.html"), Some("file:///Users/yo/overlay.html".into()));
+        // En Windows la carpeta de usuario es `C:\…`: no sale `file:///`.
+        #[cfg(target_os = "macos")]
         assert!(url("~/overlay.html").unwrap().starts_with("file:///"));
     }
 

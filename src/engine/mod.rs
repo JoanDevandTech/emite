@@ -1,10 +1,14 @@
+// Fuera de macOS, parte de estos módulos sólo la leen backends que aún no existen.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod audio;
 #[cfg(target_os = "macos")]
 pub mod browser;
 #[cfg(not(target_os = "macos"))]
 #[path = "windows/browser.rs"]
 pub mod browser;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod capture;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod compositor;
 pub mod core;
 #[cfg(target_os = "macos")]
@@ -13,7 +17,9 @@ pub mod devices;
 #[path = "windows/devices.rs"]
 pub mod devices;
 pub mod enhanced;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod flv;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod gpu;
 #[cfg(target_os = "macos")]
 pub mod media;
