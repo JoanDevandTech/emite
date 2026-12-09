@@ -3951,6 +3951,7 @@ dependencies = [
  "getrandom 0.3.4",
  "gpui-kit",
  "gpui-pre",
+ "image",
  "log",
  "midulive-platform",
  "objc2 0.6.5",
@@ -3998,6 +3999,9 @@ dependencies = [
  "objc2-video-toolbox",
  "objc2-vision",
  "objc2-web-kit",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+ "windows-numerics 0.3.1",
 ]
 
 [[package]]

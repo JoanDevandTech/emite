@@ -226,16 +226,16 @@ fn alert_card(alert: &TwitchAlert, style: &TwitchAlertStyle, max_width: f32) -> 
 
 /// Tamaño de la tarjeta de una alerta (para pruebas).
 #[cfg(test)]
-#[cfg(target_os = "macos")]
 pub fn alert_size(alert: &TwitchAlert, style: &TwitchAlertStyle, max_width: f32) -> Option<(f32, f32)> {
     appkit_text(|| alert_card(alert, style, max_width).map(|card| card.pixel_size()))
 }
 
 #[cfg(test)]
-#[cfg(target_os = "macos")]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
     use crate::config::Scene;
+    #[cfg(target_os = "macos")]
     use std::time::Duration;
 
     fn alert(key: u64) -> Arc<TwitchAlert> {
@@ -249,6 +249,7 @@ mod tests {
         })
     }
 
+    #[cfg(target_os = "macos")]
     fn scene() -> Scene {
         let mut scene = Scene::new("Prueba");
         scene.sources.push(Source::new("Color", SourceKind::Color { rgb: 0x202020 }, (1920, 1080)));
@@ -257,6 +258,7 @@ mod tests {
         scene
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn alerts_stay_out_of_the_common_frame() {
         objc2::rc::autoreleasepool(|_| {
@@ -294,6 +296,7 @@ mod tests {
         });
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn test_alerts_are_preview_only_and_ignore_the_filters() {
         objc2::rc::autoreleasepool(|_| {

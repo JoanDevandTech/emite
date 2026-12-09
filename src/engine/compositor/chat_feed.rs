@@ -422,7 +422,6 @@ fn sample_messages() -> Vec<ChatMessage> {
 }
 
 #[cfg(test)]
-#[cfg(target_os = "macos")]
 mod tests {
     use super::*;
     use core::prelude::v1::test;
@@ -439,7 +438,10 @@ mod tests {
     /// Una columna a partir de la anterior, en el mismo hilo.
     fn next(previous: Option<Column>, style: &ChatFeed, messages: &[ChatMessage], live: bool) -> Column {
         let (shown, rows) = previous.map_or((None, Vec::new()), |c| (Some((c.keys, c.sample)), c.rows));
-        objc2::rc::autoreleasepool(|_| build(style.clone(), (400, 300), messages, live, shown, rows))
+        #[cfg(target_os = "macos")]
+        return objc2::rc::autoreleasepool(|_| build(style.clone(), (400, 300), messages, live, shown, rows));
+        #[cfg(not(target_os = "macos"))]
+        build(style.clone(), (400, 300), messages, live, shown, rows)
     }
 
     #[test]
@@ -547,6 +549,7 @@ mod tests {
 
     /// `MIDULIVE_CHAT_PNG=/carpeta cargo test -- --ignored chat_feed_png`: guarda cada estilo para verlo
     /// y mide lo que cuesta preparar la columna.
+    #[cfg(target_os = "macos")]
     #[test]
     #[ignore]
     fn chat_feed_png() {

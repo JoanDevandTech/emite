@@ -52,12 +52,42 @@ pub mod web;
 
 // Gemelos sin backend para el resto de plataformas: misma API pública que los
 // módulos de macOS que usa el código compartido, y «no disponible» donde falta.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 #[path = "windows/aac.rs"]
 pub mod aac;
+#[cfg(windows)]
+#[path = "windows/com.rs"]
+mod com;
 #[cfg(not(target_os = "macos"))]
 #[path = "windows/cv.rs"]
 pub mod cv;
+#[cfg(windows)]
+#[path = "windows/compose.rs"]
+pub mod compose;
+#[cfg(windows)]
+#[path = "windows/d3d.rs"]
+pub mod d3d;
+#[cfg(windows)]
+#[path = "windows/mfcam.rs"]
+pub mod mfcam;
+#[cfg(windows)]
+#[path = "windows/mfplay.rs"]
+pub mod mfplay;
+#[cfg(windows)]
+#[path = "windows/mft.rs"]
+pub mod mft;
+#[cfg(windows)]
+#[path = "windows/wasapi.rs"]
+pub mod wasapi;
+#[cfg(windows)]
+#[path = "windows/wgc.rs"]
+pub mod wgc;
+#[cfg(windows)]
+#[path = "windows/text.rs"]
+pub mod text;
+#[cfg(windows)]
+#[path = "windows/wic.rs"]
+pub mod wic;
 #[cfg(not(target_os = "macos"))]
 #[path = "windows/input.rs"]
 pub mod input;
