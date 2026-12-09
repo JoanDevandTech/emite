@@ -60,8 +60,23 @@ fn video_capture_attributes(symbolic_link: Option<&str>) -> Result<IMFAttributes
     }
 }
 
-/// Cámaras conectadas, en el orden del sistema.
+/// Prefijo del id de las cámaras que sólo existen en DirectShow (ver `dshow`).
+const DSHOW: &str = "dshow:";
+
+/// Cámaras conectadas, en el orden del sistema, y después las que sólo ofrece
+/// DirectShow (cámaras virtuales como NVIDIA Broadcast u OBS).
 pub fn devices() -> Vec<Device> {
+    let mut all = mf_devices();
+    let virtual_cameras: Vec<Device> = crate::dshow::names()
+        .into_iter()
+        .filter(|name| !all.iter().any(|d| d.name.eq_ignore_ascii_case(name)))
+        .map(|name| Device { id: format!("{DSHOW}{name}"), name })
+        .collect();
+    all.extend(virtual_cameras);
+    all
+}
+
+fn mf_devices() -> Vec<Device> {
     ensure_mta();
     let Ok(attributes) = video_capture_attributes(None) else { return Vec::new() };
     let (mut list, mut count): (*mut Option<IMFActivate>, u32) = (null_mut(), 0);
@@ -153,11 +168,21 @@ fn choose(modes: &[Mode], canvas_height: u32, canvas_fps: f64) -> Option<&Mode> 
 
 /// Una cámara abierta. Se cierra (y se apaga su piloto) al soltarla.
 pub struct Camera {
+    backend: Backend,
+    device: Device,
+    description: String,
+}
+
+enum Backend {
+    MediaFoundation(Reader),
+    DirectShow(crate::dshow::Capture),
+}
+
+/// Lector de Media Foundation de una cámara.
+struct Reader {
     reader: IMFSourceReader,
     source: IMFMediaSource,
     layout: VideoLayout,
-    device: Device,
-    description: String,
     /// Prioridad de autoexposición que tenía la cámara, para devolvérsela al cerrar.
     exposure_priority: Option<i32>,
 }
@@ -208,6 +233,11 @@ impl Camera {
             Some(id) => all.into_iter().find(|d| d.id.eq_ignore_ascii_case(id)).ok_or("la cámara no está conectada")?,
             None => all.into_iter().next().ok_or("no hay ninguna cámara")?,
         };
+        if device.id.starts_with(DSHOW) {
+            let capture = crate::dshow::Capture::open(&device.name, canvas_height, fps)?;
+            let description = capture.description().to_string();
+            return Ok(Camera { backend: Backend::DirectShow(capture), device, description });
+        }
         let attributes = video_capture_attributes(Some(&device.id))?;
         // SAFETY: llamadas FFI sobre objetos recién creados, en el orden que pide
         // Media Foundation: fuente, formato nativo y lector.
@@ -224,7 +254,8 @@ impl Camera {
             if exposure_priority.is_some() {
                 log::info!("{}: fps fijos aunque haya poca luz", device.name);
             }
-            Ok(Camera { reader, source, layout, device, description, exposure_priority })
+            let reader = Reader { reader, source, layout, exposure_priority };
+            Ok(Camera { backend: Backend::MediaFoundation(reader), device, description })
         }
     }
 
@@ -294,6 +325,16 @@ impl Camera {
     /// sólo si `copy`. `Ok(None)`: no llegó muestra (un hueco del flujo). `Err`:
     /// la cámara falló o se desconectó.
     pub fn read(&mut self, copy: bool) -> Result<Option<Frame>, String> {
+        match &mut self.backend {
+            Backend::MediaFoundation(reader) => reader.read(copy),
+            // DirectShow no da la hora de captura: se presenta al llegar.
+            Backend::DirectShow(capture) => Ok(capture.read(copy)?.map(|image| Frame { image, age: None })),
+        }
+    }
+}
+
+impl Reader {
+    fn read(&mut self, copy: bool) -> Result<Option<Frame>, String> {
         let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
         let (mut flags, mut sample) = (0u32, None);
         // SAFETY: lector válido; los punteros de salida viven durante la llamada.
@@ -325,7 +366,7 @@ impl Camera {
     }
 }
 
-impl Drop for Camera {
+impl Drop for Reader {
     fn drop(&mut self) {
         // El ajuste queda en la cámara: se devuelve el que tenía para otras apps.
         if let Some(previous) = self.exposure_priority {
