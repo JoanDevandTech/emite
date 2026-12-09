@@ -178,6 +178,7 @@ impl Recorder {
 const MIN_FREE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const SPACE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
+#[cfg(target_os = "macos")]
 fn check_free_space(dir: &Path) -> std::io::Result<()> {
     let Ok(stats) = rustix::fs::statvfs(dir) else { return Ok(()) };
     let free = stats.f_bavail.saturating_mul(stats.f_frsize);
@@ -190,6 +191,13 @@ fn check_free_space(dir: &Path) -> std::io::Result<()> {
     }
     Ok(())
 }
+
+// Fuera de macOS, el espacio libre lo mide `platform` (sin `statvfs`).
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/recorder.rs"]
+mod windows;
+#[cfg(not(target_os = "macos"))]
+use self::windows::check_free_space;
 
 fn unique_path(dir: &Path, ext: &str) -> PathBuf {
     let stamp = local_timestamp();
@@ -271,7 +279,11 @@ impl Durable for BufWriter<File> {
         match self.get_ref().sync_data() {
             Ok(()) => Ok(()),
             // Sistemas de archivos de red o externos que no admiten fsync (EINVAL=22, ENOTSUP=45, EOPNOTSUPP=102).
+            #[cfg(target_os = "macos")]
             Err(e) if matches!(e.raw_os_error(), Some(22 | 45 | 102)) => Ok(()),
+            // Fuera de macOS esos errno no valen: lo mismo, por su clase.
+            #[cfg(not(target_os = "macos"))]
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::InvalidInput | std::io::ErrorKind::Unsupported) => Ok(()),
             Err(e) => Err(e),
         }
     }
@@ -1122,7 +1134,7 @@ mod tests {
         use crate::config::{EncoderKind, H264Profile, RateControl};
         use crate::engine::sys::{BufferPool, ColorMatrix};
         use crate::engine::video_encoder::{VideoEncoder, VideoEncoderConfig};
-        use objc2_core_video::kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+        use crate::engine::sys::kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
         let pool = BufferPool::new(320, 180, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, ColorMatrix::Bt709).unwrap();
         let frame = pool.next().unwrap();
         let mut packets = Vec::new();

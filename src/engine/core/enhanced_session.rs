@@ -509,7 +509,10 @@ fn keyframe_requester(tracks: &[Track]) -> KeyframeRequester {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use crate::config::{H264Profile, Platform};
+    #[cfg(target_os = "macos")]
+    use crate::config::H264Profile;
+    use crate::config::Platform;
+    #[cfg(target_os = "macos")]
     use crate::engine::enhanced::TrackPlan;
     use crate::engine::flv::Amf;
     use crate::engine::rtmp::{ChunkReader, Message, write_chunks};
@@ -644,6 +647,7 @@ pub(super) mod tests {
     /// De punta a punta: motor real (compositor + VideoToolbox) enviando tres
     /// calidades por una conexión multipista a un servidor RTMP local.
     #[test]
+    #[cfg(target_os = "macos")]
     fn multitrack_end_to_end() {
         let config = stream_config();
         let (engine, _preview) = Engine::new(&config);
@@ -846,6 +850,7 @@ pub(super) mod tests {
 
     /// Si Twitch no da configuración, Twitch emite como cualquier otro destino.
     #[test]
+    #[cfg(target_os = "macos")]
     fn fallback_to_regular_stream() {
         let config = stream_config();
         let (engine, _preview) = Engine::new(&config);
@@ -868,6 +873,7 @@ pub(super) mod tests {
     /// Si el lienzo principal supera el máximo de Twitch, el respaldo no le
     /// manda esos 10 Mbps: usa un codificador H.264 propio a su máximo.
     #[test]
+    #[cfg(target_os = "macos")]
     fn fallback_caps_twitch_bitrate_with_its_own_encoder() {
         let mut config = stream_config();
         config.output.video_bitrate_kbps = 10_000;
@@ -901,6 +907,7 @@ pub(super) mod tests {
     /// Con fuentes que sólo salen en Twitch, el respaldo no comparte el
     /// codificador del lienzo aunque quepa: sólo el suyo recibe esas fuentes.
     #[test]
+    #[cfg(target_os = "macos")]
     fn fallback_keeps_its_own_encoder_for_twitch_only_sources() {
         let mut config = stream_config();
         config.output.video_bitrate_kbps = 4_000;
@@ -935,6 +942,7 @@ pub(super) mod tests {
     /// Kick no admite los 10 Mbps del lienzo: al sumarlo en pleno directo baja
     /// el bitrate, y el dinámico no lo vuelve a subir.
     #[test]
+    #[cfg(target_os = "macos")]
     fn adding_kick_mid_stream_lowers_the_canvas_bitrate() {
         let mut config = stream_config();
         config.output.video_bitrate_kbps = 10_000;
@@ -964,6 +972,7 @@ pub(super) mod tests {
     /// Si la conexión de Enhanced Broadcasting agota sus reintentos, se vuelve a
     /// pedir la configuración y se conecta de nuevo (aquí, a otro servidor).
     #[test]
+    #[cfg(target_os = "macos")]
     fn exhausted_enhanced_connection_is_rebuilt_with_a_new_config() {
         let mut config = stream_config();
         config.output.max_reconnect_attempts = 1;
@@ -1021,6 +1030,7 @@ pub(super) mod tests {
 
     /// En modo prueba, Twitch recibe la clave con `bandwidthtest=true`.
     #[test]
+    #[cfg(target_os = "macos")]
     fn test_mode_key_reaches_server() {
         let mut config = stream_config();
         let (port, rx) = fake_server();

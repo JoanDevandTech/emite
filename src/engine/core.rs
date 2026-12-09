@@ -32,6 +32,14 @@ use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 mod enhanced_session;
+// Fuera de macOS: actividad sin aserción del sistema y pool de Objective-C vacío.
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/core.rs"]
+mod windows;
+#[cfg(not(target_os = "macos"))]
+use self::windows::LiveActivity;
+#[cfg(not(target_os = "macos"))]
+use super::objc2;
 
 #[cfg(test)]
 pub(crate) use enhanced_session::tests::fake_server;
@@ -1719,11 +1727,13 @@ fn time_stage<T>(enabled: bool, elapsed: &mut Duration, work: impl FnOnce() -> T
 /// Con una pantalla o ventana capturada en directo, impide también que se
 /// apague la pantalla: apagada, la captura se queda en negro o congelada (y
 /// muchos monitores externos se desconectan y paran la captura).
+#[cfg(target_os = "macos")]
 struct LiveActivity {
     _activity: platform::process::Activity,
     keeps_display: bool,
 }
 
+#[cfg(target_os = "macos")]
 impl LiveActivity {
     fn start(keep_display: bool) -> Self {
         use objc2_foundation::{NSActivityOptions, ns_string};
@@ -2180,6 +2190,7 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
 
 #[cfg(test)]
 #[test]
+#[cfg(target_os = "macos")]
 fn recording_quality_uses_dedicated_high_bitrate_encoder_and_releases_cleanly() {
     use crate::config::{RecordCodec, RecordQuality};
     let files = tempfile::tempdir().unwrap();
@@ -2276,7 +2287,7 @@ fn repeated_publications_release_native_sessions() {
 #[test]
 fn only_visible_inputs_and_completed_masks_invalidate_each_canvas() {
     use super::sys::{BufferPool, ColorMatrix};
-    use objc2_core_video::kCVPixelFormatType_32BGRA;
+    use super::sys::kCVPixelFormatType_32BGRA;
 
     let size = (1280, 720);
     let mut scene = Scene::new("Captura compartida");
@@ -2311,7 +2322,7 @@ fn only_visible_inputs_and_completed_masks_invalidate_each_canvas() {
 #[test]
 fn covered_capture_only_invalidates_on_resize_and_resumes_on_reveal() {
     use super::sys::{BufferPool, ColorMatrix};
-    use objc2_core_video::kCVPixelFormatType_32BGRA;
+    use super::sys::kCVPixelFormatType_32BGRA;
 
     let size = (128, 72);
     let mut scene = Scene::new("Cartela sobre vídeo");
@@ -2509,6 +2520,7 @@ impl CpuSampler {
 
 #[cfg(test)]
 #[test]
+#[cfg(target_os = "macos")]
 fn live_keeps_captures_of_other_scenes_open() {
     let mut cfg = Config::default();
     cfg.audio.mic_enabled = false;

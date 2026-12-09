@@ -20,6 +20,10 @@ pub mod media;
 #[cfg(not(target_os = "macos"))]
 #[path = "windows/media.rs"]
 pub mod media;
+// Fuera de macOS, el `objc2::rc::autoreleasepool` del código compartido sólo ejecuta el cierre.
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/objc2.rs"]
+pub mod objc2;
 pub mod output;
 pub mod recorder;
 pub mod rtmp;

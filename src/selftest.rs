@@ -357,6 +357,7 @@ pub fn run(args: &[String]) -> i32 {
 }
 
 /// Guarda un frame (NV12 o BGRA) como PNG.
+#[cfg(target_os = "macos")]
 fn save_png(frame: Option<crate::engine::sys::PixelBuffer>, path: &str) {
     let Some(frame) = frame else {
         eprintln!("sin frame para {path}");
@@ -369,6 +370,13 @@ fn save_png(frame: Option<crate::engine::sys::PixelBuffer>, path: &str) {
         }
     });
 }
+
+// Fuera de macOS no hay CoreImage para escribir el PNG.
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/selftest.rs"]
+mod windows;
+#[cfg(not(target_os = "macos"))]
+use self::windows::save_png;
 
 fn value_of_arg(args: &[String], flag: &str) -> Option<String> {
     args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned()

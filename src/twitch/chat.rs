@@ -7,11 +7,20 @@ use anyhow::{Result, anyhow, bail};
 use crossbeam_channel::{Receiver, Sender};
 use std::io::{ErrorKind, Read, Write};
 use std::ops::Range;
+#[cfg(unix)]
 use std::os::fd::AsFd;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+// Fuera de Unix no hay par de sockets ni `poll`: despertador y espera sólo con std.
+#[cfg(not(unix))]
+#[path = "windows/chat.rs"]
+mod windows;
+#[cfg(not(unix))]
+use self::windows::{UnixStream, socket_ready};
 
 const HOST: &str = "irc.chat.twitch.tv";
 const PORT: u16 = 6697;
@@ -313,6 +322,7 @@ fn session(
 
 /// Espera a que `sock` tenga datos (o se cierre), a que se despierte el hilo o
 /// a que pase `timeout`. `true` sólo si hay algo que leer del socket.
+#[cfg(unix)]
 fn socket_ready(sock: &impl AsFd, wake: &UnixStream, waker: &Waker, timeout: Duration) -> bool {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
     let mut fds = [PollFd::new(sock, PollFlags::IN), PollFd::new(wake, PollFlags::IN)];
@@ -542,6 +552,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(unix)]
     fn idle_connection_sleeps_until_data_or_wake() {
         let (mut server, sock) = UnixStream::pair().unwrap();
         let (wake_tx, wake_rx) = UnixStream::pair().unwrap();

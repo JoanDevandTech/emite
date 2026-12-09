@@ -68,6 +68,7 @@ impl Machine for System {
     fn image_size(&self, path: &str) -> Option<(f32, f32)> {
         crate::engine::compositor::image_size(path)
     }
+    #[cfg(target_os = "macos")]
     fn video_size(&self, path: &str) -> Option<(f32, f32)> {
         if !Path::new(path).is_file() {
             return None;
@@ -80,11 +81,17 @@ impl Machine for System {
             (w > 0.0 && h > 0.0).then_some((w as f32, h as f32))
         })
     }
+    // Sin backend de vídeo todavía: como un archivo que no se puede abrir.
+    #[cfg(not(target_os = "macos"))]
+    fn video_size(&self, _path: &str) -> Option<(f32, f32)> {
+        None
+    }
     fn countdown_size(&self, countdown: &Countdown) -> Option<(f32, f32)> {
         crate::engine::compositor::countdown_size(countdown)
     }
 }
 
+#[cfg(target_os = "macos")]
 fn system_displays() -> Vec<ObsDisplay> {
     use objc2_core_graphics::{CGDisplayCopyDisplayMode, CGDisplayMode};
 
@@ -101,6 +108,13 @@ fn system_displays() -> Vec<ObsDisplay> {
         })
         .collect()
 }
+
+// Fuera de macOS: pantallas y procesos sin CoreGraphics ni `pgrep`.
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/obs_import.rs"]
+mod windows;
+#[cfg(not(target_os = "macos"))]
+use self::windows::{app_running, system_displays};
 
 /// Carpeta de configuración de OBS.
 pub fn default_dir() -> PathBuf {
@@ -1150,6 +1164,7 @@ pub fn cli(args: &[String]) -> i32 {
 }
 
 /// ¿Hay otra instancia de Midulive (la app, no esta orden) en marcha?
+#[cfg(target_os = "macos")]
 fn app_running() -> bool {
     let own = std::process::id().to_string();
     std::process::Command::new("pgrep")
