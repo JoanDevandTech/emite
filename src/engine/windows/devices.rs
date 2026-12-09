@@ -1,6 +1,10 @@
-//! Gemelo de `devices` fuera de macOS: aún no hay captura de pantalla, cámara
-//! ni micrófono. No se listan dispositivos y las capturas no entregan nada,
+//! Gemelo de `devices` fuera de macOS: aún no hay captura de pantalla ni
+//! micrófono. No se listan dispositivos y las capturas no entregan nada,
 //! así que la fuente se queda sin imagen o sin sonido en vez de fallar.
+//! La cámara va con Media Foundation (ver `camera`).
+
+#[path = "camera.rs"]
+mod camera;
 
 use super::audio::AudioInput;
 use super::capture::FrameSlot;
@@ -78,7 +82,7 @@ pub fn display_uuid(_id: u32) -> String {
 }
 
 pub fn list_cameras() -> Vec<DeviceInfo> {
-    Vec::new()
+    camera::list_cameras()
 }
 
 pub fn list_microphones() -> Vec<DeviceInfo> {
@@ -127,25 +131,27 @@ impl ScreenCapture {
 
 // ---------- Cámara y micrófono ----------
 
-/// Cámara o micrófono sin backend: no entrega muestras.
+/// Cámara (ver `camera`) o micrófono sin backend, que no entrega muestras.
 pub struct AvCapture {
     video: bool,
+    camera: Option<camera::CameraCapture>,
 }
 
 impl AvCapture {
-    pub fn camera(_device_id: &str, _slot: Arc<FrameSlot>, _canvas: (u32, u32), _active: Arc<AtomicBool>) -> Self {
-        log::warn!("La captura de cámara aún no está disponible en este sistema");
-        Self { video: true }
+    /// `canvas`: alto y fps del lienzo; `active`: si alguien usa los frames.
+    pub fn camera(device_id: &str, slot: Arc<FrameSlot>, canvas: (u32, u32), active: Arc<AtomicBool>) -> Self {
+        Self { video: true, camera: Some(camera::CameraCapture::start(device_id, slot, canvas, active)) }
     }
 
     pub fn microphone(_device_id: Option<&str>, _input: Arc<AudioInput>) -> Self {
         log::warn!("La captura de micrófono aún no está disponible en este sistema");
-        Self { video: false }
+        Self { video: false, camera: None }
     }
 
-    /// Nunca: reabrirla daría lo mismo y llenaría el registro.
+    /// La cámara, según `CameraCapture::needs_restart`. El micrófono nunca:
+    /// reabrirlo daría lo mismo y llenaría el registro.
     pub fn needs_restart(&self, _follow_default: bool) -> bool {
-        false
+        self.camera.as_ref().is_some_and(camera::CameraCapture::needs_restart)
     }
 
     pub fn is_camera(&self) -> bool {
