@@ -1279,9 +1279,34 @@ impl SourceEditor {
                                     .checked(fx.remove_background)
                                     .on_change(cx.listener(|this, on: &bool, _, cx| {
                                         let on = *on;
-                                        this.update_effects(|fx| fx.remove_background = on, cx);
+                                        this.update_effects(
+                                            |fx| {
+                                                fx.remove_background = on;
+                                                fx.blur_background &= !on;
+                                            },
+                                            cx,
+                                        );
                                     })),
                             )
+                            // Desenfocar necesita la copia desenfocada que sólo da el recortador de Windows.
+                            .when(cfg!(windows), |el| {
+                                el.child(
+                                    Switch::new("fx-blur-bg")
+                                        .small()
+                                        .label(tr("Difuminar el fondo", "Blur background"))
+                                        .checked(fx.blur_background)
+                                        .on_change(cx.listener(|this, on: &bool, _, cx| {
+                                            let on = *on;
+                                            this.update_effects(
+                                                |fx| {
+                                                    fx.blur_background = on;
+                                                    fx.remove_background &= !on;
+                                                },
+                                                cx,
+                                            );
+                                        })),
+                                )
+                            })
                             .child(
                                 Switch::new("fx-fast-cutout")
                                     .small()
@@ -1294,12 +1319,17 @@ impl SourceEditor {
                                     })),
                             ),
                     )
-                    .child(div().text_xs().text_color(muted).child(
+                    .child(div().text_xs().text_color(muted).child(if cfg!(windows) {
+                        tr(
+                            "Windows ML recorta a la persona en la GPU: quitar el fondo lo elimina y difuminarlo lo desenfoca.",
+                            "Windows ML cuts out the person on the GPU: removing drops the background and blurring softens it.",
+                        )
+                    } else {
                         tr(
                             "Vision recorta a la persona en el Neural Engine. El recorte rápido gasta la mitad de CPU con bordes algo peores.",
                             "Vision cuts out the person on the Neural Engine. Fast cutout uses half the CPU, with slightly rougher edges.",
-                        ),
-                    )),
+                        )
+                    })),
                 app,
             ));
         }

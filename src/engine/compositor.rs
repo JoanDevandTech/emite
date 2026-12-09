@@ -386,10 +386,12 @@ struct Raster {
     texture: std::cell::OnceCell<Texture>,
 }
 
-/// Frame de una fuente y, si se le quita el fondo, la máscara de la persona.
+/// Frame de una fuente y, si se le quita el fondo, la máscara de la persona y
+/// (si el recortador la da) una copia muy desenfocada del frame.
 pub struct SourceFrame {
     pub frame: PixelBuffer,
     pub person: Option<PixelBuffer>,
+    pub background: Option<PixelBuffer>,
 }
 
 /// Forma a la que se recorta una capa (px de lienzo).
@@ -870,6 +872,7 @@ impl Compositor {
                 self.feeds.remove(&source.id);
                 continue;
             }
+            let mut blurred = None;
             let frame = match &source.kind {
                 SourceKind::TwitchAlerts(style) => {
                     self.compose_twitch_alerts(source, style);
@@ -995,7 +998,10 @@ impl Compositor {
                 | SourceKind::Window { .. }
                 | SourceKind::Camera { .. }
                 | SourceKind::Video { .. }
-                | SourceKind::Browser(_) => frame_for(index).map(|s| (LayerFrame::Live(s.frame), s.person)),
+                | SourceKind::Browser(_) => frame_for(index).map(|s| {
+                    blurred = s.background;
+                    (LayerFrame::Live(s.frame), s.person)
+                }),
             };
             let Some((frame, person)) = frame else { continue };
             let (iw, ih) = (frame.buffer().width() as f32, frame.buffer().height() as f32);
@@ -1008,7 +1014,12 @@ impl Compositor {
             let ((x, y, w, h), _) = contain(source.rect(), source.crop.visible((iw, ih)));
             let region = source.crop.uv((iw, ih));
             let effects = &source.effects;
-            let person = person.filter(|_| effects.remove_background);
+            // Difuminar: debajo, el frame desenfocado; encima, la persona recortada.
+            // Sin copia desenfocada (macOS), la cámara se ve tal cual.
+            let blurred = blurred.filter(|_| effects.blur_background && !effects.remove_background && person.is_some());
+            let person = person.filter(|_| effects.remove_background || blurred.is_some());
+            // La sombra sigue a la silueta sólo cuando se quita el fondo.
+            let silhouette = person.clone().filter(|_| blurred.is_none());
             let radius = match effects.mask {
                 Mask::None => 0.0,
                 Mask::Rounded => effects.radius.max(0.0),
@@ -1023,7 +1034,7 @@ impl Compositor {
                 let dy = blur * 0.45;
                 // La silueta de la persona proyecta su sombra en el mismo rectángulo;
                 // la forma, en uno ampliado para que quepa el desenfoque.
-                let (sx, sy, sw, sh) = if person.is_some() {
+                let (sx, sy, sw, sh) = if silhouette.is_some() {
                     (x, y + dy, w, h)
                 } else {
                     (x - blur * 1.5, y - blur * 1.5 + dy, w + blur * 3.0, h + blur * 3.0)
@@ -1036,10 +1047,22 @@ impl Compositor {
                     h: sh,
                     opacity: source.opacity,
                     region,
-                    fx: LayerFx { person: person.clone(), shape: Some(shape), shadow: Some((blur, 0.5)) },
+                    fx: LayerFx { person: silhouette, shape: Some(shape), shadow: Some((blur, 0.5)) },
                 });
             }
             let shaped = effects.mask != Mask::None || border > 0.0;
+            if let Some(background) = blurred {
+                layers.push(Layer {
+                    content: LayerContent::Frame(LayerFrame::Live(background)),
+                    x,
+                    y,
+                    w,
+                    h,
+                    opacity: source.opacity,
+                    region,
+                    fx: LayerFx { person: None, shape: shaped.then_some(shape), shadow: None },
+                });
+            }
             layers.push(Layer {
                 content: LayerContent::Frame(frame),
                 x,
@@ -2657,7 +2680,7 @@ mod preview_tests {
                 let mut source = Source::new("Pantalla", SourceKind::Display { display_id: 1, show_cursor: false, uuid: None }, (w as u32, h as u32));
                 source.set_rect((0.0, 0.0, w as f32, sh as f32 / factor as f32));
                 scene.sources.push(source);
-                let layers = comp.compose(&scene, |_| Some(SourceFrame { frame: lines.clone(), person: None }));
+                let layers = comp.compose(&scene, |_| Some(SourceFrame { frame: lines.clone(), person: None, background: None }));
                 let out = comp.render(&layers, Target::Program).unwrap();
                 let luma = nv12_pixels(&out);
                 let row = &luma[(sh / factor / 2) * w..][..w];

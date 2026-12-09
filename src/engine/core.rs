@@ -210,10 +210,10 @@ impl CaptureSlot {
     }
 
     fn frame(&self) -> Option<SourceFrame> {
-        if let Some((frame, person)) = self.mask.as_ref().and_then(|m| m.get()) {
-            return Some(SourceFrame { frame, person: Some(person) });
+        if let Some((frame, person, background)) = self.mask.as_ref().and_then(|m| m.get_with_background()) {
+            return Some(SourceFrame { frame, person: Some(person), background });
         }
-        self.raw.get().map(|frame| SourceFrame { frame, person: None })
+        self.raw.get().map(|frame| SourceFrame { frame, person: None, background: None })
     }
 }
 
@@ -460,7 +460,7 @@ impl Inner {
         }
         // Captura → calidad del recorte (rápida sólo si todas sus fuentes la piden).
         let mut segmented: HashMap<CaptureKey, bool> = HashMap::new();
-        for source in sources.iter().filter(|s| s.effects.remove_background && s.kind.supports_background_removal()) {
+        for source in sources.iter().filter(|s| s.effects.segments() && s.kind.supports_background_removal()) {
             if let Some(key) = CaptureKey::for_source(&source.kind) {
                 let fast = segmented.entry(key).or_insert(true);
                 *fast &= source.effects.fast_cutout;
@@ -1615,7 +1615,7 @@ impl RenderScene {
             if let Some(key) = CaptureKey::for_source(&source.kind)
                 && let Some(mut slot) = slots.get(&key).cloned()
             {
-                if !source.effects.remove_background {
+                if !source.effects.segments() {
                     slot.mask = None;
                 }
                 let outside = source.x >= w || source.y >= h || source.x + source.w <= 0.0 || source.y + source.h <= 0.0;

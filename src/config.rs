@@ -941,6 +941,8 @@ impl Mask {
 pub struct Effects {
     /// Recorta a la persona con Vision (sin croma).
     pub remove_background: bool,
+    /// Desenfoca el fondo detrás de la persona (de momento sólo en Windows).
+    pub blur_background: bool,
     /// Recorte más ligero: la mitad de CPU a cambio de bordes algo peores.
     pub fast_cutout: bool,
     pub mask: Mask,
@@ -956,6 +958,7 @@ impl Default for Effects {
     fn default() -> Self {
         Self {
             remove_background: false,
+            blur_background: false,
             fast_cutout: false,
             mask: Mask::None,
             radius: 32.0,
@@ -969,6 +972,11 @@ impl Default for Effects {
 impl Effects {
     pub fn is_default(&self) -> bool {
         *self == Effects::default()
+    }
+
+    /// Hace falta recortar a la persona: para quitar el fondo o para desenfocarlo.
+    pub fn segments(&self) -> bool {
+        self.remove_background || self.blur_background
     }
 
 }

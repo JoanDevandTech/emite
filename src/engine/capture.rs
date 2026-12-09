@@ -143,20 +143,29 @@ impl FrameSlot {
     }
 }
 
-/// Frame con la máscara de la persona calculada sobre él (quitar el fondo).
+/// Frame con la máscara de la persona calculada sobre él (quitar el fondo) y,
+/// si el recortador la da, una copia muy desenfocada del frame (difuminarlo).
 #[derive(Default)]
 pub struct MaskedSlot {
-    pair: Mutex<Option<(PixelBuffer, PixelBuffer)>>,
+    pair: Mutex<Option<(PixelBuffer, PixelBuffer, Option<PixelBuffer>)>>,
     generation: AtomicU64,
 }
 
 impl MaskedSlot {
     pub fn publish(&self, frame: PixelBuffer, mask: PixelBuffer) {
-        *self.pair.lock() = Some((frame, mask));
+        self.publish_with_background(frame, mask, None);
+    }
+
+    pub fn publish_with_background(&self, frame: PixelBuffer, mask: PixelBuffer, background: Option<PixelBuffer>) {
+        *self.pair.lock() = Some((frame, mask, background));
         self.generation.fetch_add(1, Ordering::Release);
     }
 
     pub fn get(&self) -> Option<(PixelBuffer, PixelBuffer)> {
+        self.pair.lock().as_ref().map(|(frame, mask, _)| (frame.clone(), mask.clone()))
+    }
+
+    pub fn get_with_background(&self) -> Option<(PixelBuffer, PixelBuffer, Option<PixelBuffer>)> {
         self.pair.lock().clone()
     }
 
