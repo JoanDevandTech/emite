@@ -7,7 +7,6 @@
 //! tarjetas e imágenes de archivo ya se rasterizan en la CPU (`text.rs`).
 
 use super::*;
-use std::convert::Infallible;
 
 // ---------- GPU ----------
 

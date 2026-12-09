@@ -128,9 +128,15 @@ fn panel_body(main: &Entity<MainView>, cx: &App) -> Div {
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child(tr(
-                    "Captura, composición, preview y codificación comparten buffers de GPU (IOSurface): el vídeo no pasa por la CPU mientras todo esté en verde.",
-                    "Capture, compositing, preview and encoding share GPU buffers (IOSurface): video never goes through the CPU while everything is green.",
+                .child(super::mac_or(
+                    tr(
+                        "Captura, composición, preview y codificación comparten buffers de GPU (IOSurface): el vídeo no pasa por la CPU mientras todo esté en verde.",
+                        "Capture, compositing, preview and encoding share GPU buffers (IOSurface): video never goes through the CPU while everything is green.",
+                    ),
+                    tr(
+                        "Captura, composición y codificación comparten texturas de Direct3D 11: el vídeo no pasa por la CPU mientras todo esté en verde.",
+                        "Capture, compositing and encoding share Direct3D 11 textures: video never goes through the CPU while everything is green.",
+                    ),
                 )),
         )
 }
@@ -149,7 +155,7 @@ fn stages(s: &Stats, configured: EncoderKind, cx: &App) -> Div {
             .when_some(level, |el, level| el.child(dot(level, cx)))
     };
     let (composition, composition_level) = match &s.gpu.renderer {
-        Renderer::Metal { name, .. } => (format!("Metal · {name}"), Level::Ok),
+        Renderer::Metal { name, .. } => (format!("{} · {name}", super::mac_or("Metal", "Direct3D 11")), Level::Ok),
         Renderer::Pending => (tr("Sin componer todavía", "Not compositing yet").into(), Level::Ok),
         Renderer::Failed => (
             super::mac_or(
@@ -220,7 +226,7 @@ fn encoder_name(kind: EncoderKind, status: Option<&EncoderStatus>) -> String {
     };
     match (kind, status.and_then(|s| s.hardware)) {
         (EncoderKind::H264Software, _) => base.into(),
-        (_, Some(true)) => format!("{base} · hardware (Media Engine)"),
+        (_, Some(true)) => format!("{base} · hardware ({})", super::mac_or("Media Engine", "Media Foundation")),
         (_, Some(false)) => trf!("{base} · ¡en la CPU!", "{base} · on the CPU!"),
         (_, None) => format!("{base} · hardware"),
     }

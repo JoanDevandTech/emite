@@ -172,8 +172,18 @@ pub fn available(gpu: &Gpu, hevc: bool) -> bool {
     find(gpu.luid(), hevc).is_some()
 }
 
-fn startup() {
+/// Arranca Media Foundation (una vez por proceso) y COM en el hilo que llama, si
+/// aún no lo estaba: en multihilo; un hilo que ya es STA (el de la interfaz) se queda así.
+pub fn startup() {
     static STARTED: std::sync::Once = std::sync::Once::new();
+    thread_local!(static COM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    COM.with(|done| {
+        if !done.replace(true) {
+            // SAFETY: inicializa COM en este hilo; si ya lo estaba en otro modo, devuelve
+            // un error que se ignora. No se desinicializa: el hilo lo usa hasta que acaba.
+            let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+        }
+    });
     // SAFETY: inicialización global de Media Foundation; no se libera (vive todo el proceso).
     STARTED.call_once(|| unsafe {
         let _ = MFStartup(MF_VERSION, MFSTARTUP_FULL);
@@ -375,6 +385,7 @@ impl Encoder {
     /// Entrega un fotograma (textura NV12 del mismo dispositivo) con su marca de
     /// presentación en unidades de 100 ns. Devuelve los paquetes ya terminados.
     pub fn encode(&mut self, frame: &Texture, pts: i64, keyframe: bool) -> Result<Vec<Packet>, String> {
+        startup();
         self.start()?;
         let mut drained = false;
         let mut packets = self.pump(true, Duration::from_millis(500), &mut drained)?;

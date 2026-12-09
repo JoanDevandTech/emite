@@ -497,6 +497,26 @@ impl Gpu {
         true
     }
 
+    /// Escala una textura NV12 (BT.709, rango vídeo) a otra de distinto tamaño,
+    /// con el mismo filtro que las capas. Para codificar una calidad menor.
+    pub fn scale_nv12(&self, source: &Texture, target: &Texture) -> bool {
+        let uniforms = LayerUniforms {
+            rect: [-1.0, 1.0, 1.0, -1.0],
+            decode: [16.0 / 255.0, 255.0 / 219.0, 255.0 / 224.0, 1.0],
+            region: [0.0, 0.0, 1.0, 1.0],
+            modes: [2, 1, 0, 0],
+            quad: [target.width() as f32, target.height() as f32, 0.0, 0.0],
+            ..Default::default()
+        };
+        let layer = DrawLayer {
+            uniforms,
+            tex0: Some(Plane::new(source.clone(), PlaneKind::Luma)),
+            tex1: Some(Plane::new(source.clone(), PlaneKind::Chroma)),
+            person: None,
+        };
+        self.draw_layers(target, [16.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0], 3, &[layer])
+    }
+
     /// Reduce `source` por bloques de `n`×`n` en `target` (mismo tipo de plano).
     pub fn reduce(&self, source: &Plane, n: u32, target: &Plane) -> bool {
         let Some(p) = pipeline(self) else { return false };
