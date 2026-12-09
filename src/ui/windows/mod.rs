@@ -13,19 +13,22 @@ pub fn mac_or<T>(_mac: T, other: T) -> T {
     other
 }
 
-/// Atajo con Ctrl donde macOS usa ⌘ (aquí «cmd» sería la tecla Windows).
-pub fn keys(keystrokes: &'static str) -> &'static str {
-    // `KeyBinding::new` pide `&'static str`; los atajos se registran una vez al arrancar.
-    keystrokes.replace("cmd-", "ctrl-").leak()
-}
-
-/// `KeyBinding` para la lista de `bind_keys`: misma firma, con Ctrl en lugar de ⌘.
+/// `KeyBinding` para la lista de `bind_keys`: misma firma, con Ctrl donde macOS
+/// usa ⌘ (aquí «cmd» sería la tecla Windows).
 pub struct KeyBinding;
 
 impl KeyBinding {
     pub fn new<A: Action>(keystrokes: &'static str, action: A, context: Option<&str>) -> gpui_kit::KeyBinding {
-        gpui_kit::KeyBinding::new(keys(keystrokes), action, context)
+        // `KeyBinding::new` pide `&'static str`; los atajos se registran una vez al arrancar.
+        gpui_kit::KeyBinding::new(keystrokes.replace("cmd-", "ctrl-").leak(), action, context)
     }
+}
+
+/// Atajos que sólo hacen falta aquí. En macOS ⇧⌘Z dentro de un campo de texto es
+/// del campo; aquí los campos rehacen con Ctrl+Y y, sin esto, Ctrl+Mayús+Z dentro
+/// de uno llegaría al «Rehacer» de la ventana.
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([gpui_kit::KeyBinding::new("ctrl-shift-z", gpui_kit::component::input::Redo, Some("Input"))]);
 }
 
 /// Barra de menús de gpui-component, una para toda la app.

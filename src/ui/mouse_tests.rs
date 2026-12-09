@@ -112,7 +112,7 @@ fn stream_shortcut_starts_and_stops_the_broadcast(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         cx.set_reduce_motion(true);
-        cx.bind_keys([gpui_kit::KeyBinding::new(super::keys("cmd-shift-s"), super::ToggleStream, None)]);
+        cx.bind_keys([gpui_kit::KeyBinding::new("cmd-shift-s", super::ToggleStream, None)]);
     });
     let (mut config, _) = config_with_box();
     config.video.width = 640;
@@ -138,9 +138,9 @@ fn stream_shortcut_starts_and_stops_the_broadcast(cx: &mut TestAppContext) {
     .unwrap();
 
     let mut cx = VisualTestContext::from_window(handle, cx);
-    cx.simulate_keystrokes(super::keys("cmd-shift-s"));
+    cx.simulate_keystrokes("cmd-shift-s");
     main.read_with(&cx, |m, _| assert!(m.engine.is_streaming(), "⇧⌘S debe iniciar la transmisión"));
-    cx.simulate_keystrokes(super::keys("cmd-shift-s"));
+    cx.simulate_keystrokes("cmd-shift-s");
     main.read_with(&cx, |m, _| assert!(!m.engine.is_streaming(), "⇧⌘S de nuevo la detiene"));
     main.update(&mut cx, |m, _| m.engine.shutdown());
 }

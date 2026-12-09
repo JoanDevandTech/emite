@@ -36,18 +36,6 @@ pub fn mac_or<T>(mac: T, _other: T) -> T {
 #[cfg(not(target_os = "macos"))]
 pub use self::windows::mac_or;
 
-/// Pulsaciones de los tests con el modificador de los atajos (⌘ en macOS).
-#[cfg(test)]
-#[cfg(target_os = "macos")]
-fn keys(keystrokes: &'static str) -> &'static str {
-    keystrokes
-}
-// Los tests que pulsan atajos también emiten, así que de momento sólo corren en macOS.
-#[cfg(test)]
-#[cfg(not(target_os = "macos"))]
-#[allow(unused_imports)]
-use self::windows::keys;
-
 actions!(
     midulive,
     [
@@ -326,6 +314,8 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-c", CopyItem, Some("Midulive")),
         KeyBinding::new("cmd-v", PasteItem, Some("Midulive")),
     ]);
+    #[cfg(not(target_os = "macos"))]
+    windows::bind_keys(cx);
 }
 
 /// Menús de la app, en el idioma actual (se rehacen al cambiarlo).
