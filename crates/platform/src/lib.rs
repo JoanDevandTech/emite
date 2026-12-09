@@ -68,6 +68,9 @@ pub mod compose;
 #[path = "windows/d3d.rs"]
 pub mod d3d;
 #[cfg(windows)]
+#[path = "windows/dshow.rs"]
+mod dshow;
+#[cfg(windows)]
 #[path = "windows/mfcam.rs"]
 pub mod mfcam;
 #[cfg(windows)]
