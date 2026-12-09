@@ -175,6 +175,7 @@ impl Recorder {
 
 /// Con menos espacio libre que esto se cierra la grabación (aún cabe su índice
 /// y el sistema, y el directo, siguen funcionando con el disco sin llenar).
+#[cfg(target_os = "macos")]
 const MIN_FREE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const SPACE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -192,7 +193,7 @@ fn check_free_space(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-// Fuera de macOS, el espacio libre lo mide `platform` (sin `statvfs`).
+// Fuera de macOS aún no se mide el espacio libre (sin `statvfs`).
 #[cfg(not(target_os = "macos"))]
 #[path = "windows/recorder.rs"]
 mod windows;

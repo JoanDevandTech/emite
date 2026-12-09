@@ -32,7 +32,7 @@ use objc2_core_video::{
 };
 pub use objc2_core_video::{
     kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_OneComponent8,
+    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
 };
 use std::ptr::NonNull;
 

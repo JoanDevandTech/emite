@@ -10,8 +10,7 @@
 use super::*;
 use crate::config::{ChatFeed, Platform, TwitchAlertStyle};
 use std::convert::Infallible;
-use std::sync::LazyLock;
-use std::sync::mpsc::{SendError, Sender, SyncSender, channel};
+use std::sync::mpsc::SyncSender;
 
 // ---------- GPU ----------
 
@@ -162,36 +161,11 @@ pub fn image_size(_path: &str) -> Option<(f32, f32)> {
     None
 }
 
-type Job = Box<dyn FnOnce() + Send>;
-
-/// Prepara en otro hilo la imagen de archivo `path` y la manda por `tx`, de una
-/// en una y en orden como la cola serie de macOS. Sin decodificador de imágenes
-/// llega `None`, como un archivo que no se puede leer.
-pub(super) fn load_image_async(path: String, tx: SyncSender<Option<PixelBuffer>>) {
-    static QUEUE: LazyLock<Sender<Job>> = LazyLock::new(|| serial_queue("midulive-images"));
-    let job: Job = Box::new(move || {
-        log::warn!("No se puede cargar la imagen {path}: aún no hay decodificador de imágenes en este sistema");
-        let _ = tx.send(None);
-    });
-    // Sin hilo (no se pudo crear), se hace aquí: mejor tarde que nunca.
-    if let Err(SendError(job)) = QUEUE.send(job) {
-        job();
-    }
-}
-
-/// Un hilo que hace los trabajos que recibe de uno en uno y en orden.
-fn serial_queue(name: &str) -> Sender<Job> {
-    let (jobs, rx) = channel::<Job>();
-    let spawned = std::thread::Builder::new().name(name.into()).spawn(move || {
-        for job in rx {
-            // El hook ya registra el pánico: la cola sigue con los demás.
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
-        }
-    });
-    if let Err(e) = spawned {
-        log::error!("No se pudo crear el hilo {name}: {e}; sus trabajos se harán en el hilo que los pida");
-    }
-    jobs
+/// Carga la imagen de archivo `path` y la manda por `tx` (en macOS, en una cola
+/// serie). Sin decodificador de imágenes llega `None`, como un archivo que no se
+/// puede leer.
+pub(super) fn load_image_async(_path: String, tx: SyncSender<Option<PixelBuffer>>) {
+    let _ = tx.send(None);
 }
 
 /// Trabajo de fondo sin plazo, como la cola global «utility» de GCD en macOS.

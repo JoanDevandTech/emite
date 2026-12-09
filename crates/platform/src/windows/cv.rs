@@ -15,7 +15,6 @@ use std::sync::Arc;
 pub const kCVPixelFormatType_32BGRA: u32 = 0x4247_5241;
 pub const kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange: u32 = 0x3432_3076;
 pub const kCVPixelFormatType_420YpCbCr8BiPlanarFullRange: u32 = 0x3432_3066;
-pub const kCVPixelFormatType_OneComponent8: u32 = 0x4C30_3038;
 
 /// Filas alineadas como las de CoreVideo: el código que lee usa `stride`, no
 /// el ancho por bytes de píxel.
@@ -54,7 +53,6 @@ impl Buffer {
 fn layout(format: u32, width: usize, height: usize) -> Option<Vec<(usize, usize, usize)>> {
     match format {
         kCVPixelFormatType_32BGRA => Some(vec![(width, height, 4)]),
-        kCVPixelFormatType_OneComponent8 => Some(vec![(width, height, 1)]),
         // NV12: luma a tamaño completo y croma CbCr intercalado a la mitad.
         kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange | kCVPixelFormatType_420YpCbCr8BiPlanarFullRange => {
             Some(vec![(width, height, 1), (width.div_ceil(2), height.div_ceil(2), 2)])

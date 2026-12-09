@@ -89,16 +89,10 @@ pub fn default_microphone() -> Option<DeviceInfo> {
     None
 }
 
-/// Nombre aproximado de un dispositivo que no está conectado, sacado de su uniqueID
-/// (los USB de CoreAudio son «AppleUSBAudioEngine:Fabricante:Producto:Serie:Canales»).
-/// Igual que en macOS: la configuración puede venir de un Mac.
-pub fn name_from_unique_id(id: &str) -> Option<String> {
-    let mut parts = id.split(':');
-    if parts.next()? != "AppleUSBAudioEngine" {
-        return None;
-    }
-    let product = parts.nth(1)?.trim();
-    (!product.is_empty()).then(|| product.to_string())
+/// Nombre aproximado de un dispositivo que no está conectado, sacado de su
+/// identificador. Los que se saben leer son los uniqueID de CoreAudio: aquí, ninguno.
+pub fn name_from_unique_id(_id: &str) -> Option<String> {
+    None
 }
 
 // ---------- Captura de pantalla / ventana / audio del sistema ----------

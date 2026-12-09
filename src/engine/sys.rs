@@ -4,10 +4,11 @@
 pub use platform::cf::{as_cfdict, dict, set_bool};
 pub use platform::cv::{BufferPool, ColorMatrix, PixelBuffer};
 // Formatos FourCC para el código compartido (sin depender de objc2_core_video).
-#[allow(unused_imports)]
+// Fuera de macOS, el de rango de vídeo sólo lo leen los tests hasta que haya backends.
+#[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 pub use platform::cv::{
     kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_OneComponent8,
+    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
 };
 
 /// Rejilla común de presentación. Calcula cada límite desde el origen para que

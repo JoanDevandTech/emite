@@ -68,15 +68,3 @@ pub fn sysctl_string(_name: &str) -> Option<String> {
 pub fn sysctl_u64(_name: &str) -> Option<u64> {
     None
 }
-
-/// Bytes libres para el usuario en el volumen de `dir`. Sin backend todavía:
-/// `None`, y la grabación no vigila el espacio libre.
-pub fn free_disk_bytes(_dir: &std::path::Path) -> Option<u64> {
-    None
-}
-
-/// Idiomas preferidos del usuario (códigos BCP 47), del más preferido al menos.
-/// Sin backend todavía: ninguno, y la app queda en inglés.
-pub fn preferred_languages() -> Vec<String> {
-    Vec::new()
-}
