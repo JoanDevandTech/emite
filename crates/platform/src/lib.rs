@@ -58,6 +58,15 @@ pub mod aac;
 #[cfg(not(target_os = "macos"))]
 #[path = "windows/cv.rs"]
 pub mod cv;
+#[cfg(windows)]
+#[path = "windows/d3d.rs"]
+pub mod d3d;
+#[cfg(windows)]
+#[path = "windows/mft.rs"]
+pub mod mft;
+#[cfg(windows)]
+#[path = "windows/wgc.rs"]
+pub mod wgc;
 #[cfg(not(target_os = "macos"))]
 #[path = "windows/input.rs"]
 pub mod input;

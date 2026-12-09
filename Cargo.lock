@@ -3998,6 +3998,8 @@ dependencies = [
  "objc2-video-toolbox",
  "objc2-vision",
  "objc2-web-kit",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
