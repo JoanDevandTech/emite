@@ -67,6 +67,12 @@ pub mod mft;
 #[cfg(windows)]
 #[path = "windows/wgc.rs"]
 pub mod wgc;
+#[cfg(windows)]
+#[path = "windows/text.rs"]
+pub mod text;
+#[cfg(windows)]
+#[path = "windows/wic.rs"]
+pub mod wic;
 #[cfg(not(target_os = "macos"))]
 #[path = "windows/input.rs"]
 pub mod input;
