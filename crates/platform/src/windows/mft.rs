@@ -174,6 +174,7 @@ pub fn available(gpu: &Gpu, hevc: bool) -> bool {
 
 /// Arranca Media Foundation (una vez por proceso) y COM en el hilo que llama, si
 /// aún no lo estaba: en multihilo; un hilo que ya es STA (el de la interfaz) se queda así.
+/// También lo usan la cámara y los vídeos.
 pub fn startup() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     thread_local!(static COM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });

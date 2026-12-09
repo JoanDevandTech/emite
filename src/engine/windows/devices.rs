@@ -1,6 +1,9 @@
 //! Gemelo de `devices` fuera de macOS: pantallas y ventanas con
 //! Windows.Graphics.Capture; micrófono y audio del sistema con WASAPI (ver
-//! `audio_capture`). La cámara aún no entrega nada: la fuente se queda sin imagen.
+//! `audio_capture`); cámara con Media Foundation (ver `camera`).
+
+#[path = "camera.rs"]
+mod camera;
 
 use super::audio::AudioInput;
 use super::audio_capture::{Microphone, SystemAudio};
@@ -89,7 +92,7 @@ pub fn display_uuid(id: u32) -> String {
     platform::wgc::monitors().into_iter().find(|m| m.number == id).map(|m| m.uuid).unwrap_or_default()
 }
 pub fn list_cameras() -> Vec<DeviceInfo> {
-    Vec::new()
+    camera::list_cameras()
 }
 
 fn to_info(device: platform::wasapi::Device) -> DeviceInfo {
@@ -216,27 +219,29 @@ fn still_there(target: &ScreenTarget) -> bool {
 }
 // ---------- Cámara y micrófono ----------
 
-/// Cámara (sin backend todavía: no entrega imagen) o micrófono (WASAPI).
+/// Cámara (ver `camera`) o micrófono (WASAPI).
 pub struct AvCapture {
     video: bool,
     mic: Option<Microphone>,
+    camera: Option<camera::CameraCapture>,
 }
 
 impl AvCapture {
-    pub fn camera(_device_id: &str, _slot: Arc<FrameSlot>, _canvas: (u32, u32), _active: Arc<AtomicBool>) -> Self {
-        log::warn!("La captura de cámara aún no está disponible en este sistema");
-        Self { video: true, mic: None }
+    /// `canvas`: alto y fps del lienzo; `active`: si alguien usa los frames.
+    pub fn camera(device_id: &str, slot: Arc<FrameSlot>, canvas: (u32, u32), active: Arc<AtomicBool>) -> Self {
+        Self { video: true, mic: None, camera: Some(camera::CameraCapture::start(device_id, slot, canvas, active)) }
     }
 
     /// `device_id`: identificador de endpoint de WASAPI; `None` = predeterminado.
     pub fn microphone(device_id: Option<&str>, input: Arc<AudioInput>) -> Self {
-        Self { video: false, mic: Some(Microphone::start(device_id, input)) }
+        Self { video: false, mic: Some(Microphone::start(device_id, input)), camera: None }
     }
 
-    /// Hay que reabrir el micrófono (ver `Microphone::needs_restart`). La cámara,
-    /// sin backend, nunca: reabrirla daría lo mismo y llenaría el registro.
+    /// Hay que reabrir el micrófono (ver `Microphone::needs_restart`) o la cámara
+    /// (ver `CameraCapture::needs_restart`).
     pub fn needs_restart(&self, follow_default: bool) -> bool {
         self.mic.as_ref().is_some_and(|mic| mic.needs_restart(follow_default))
+            || self.camera.as_ref().is_some_and(camera::CameraCapture::needs_restart)
     }
 
     pub fn is_camera(&self) -> bool {
