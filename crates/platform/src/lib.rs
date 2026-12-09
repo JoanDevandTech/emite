@@ -62,6 +62,12 @@ pub mod cv;
 #[path = "windows/d3d.rs"]
 pub mod d3d;
 #[cfg(windows)]
+#[path = "windows/mfcam.rs"]
+pub mod mfcam;
+#[cfg(windows)]
+#[path = "windows/mfplay.rs"]
+pub mod mfplay;
+#[cfg(windows)]
 #[path = "windows/mft.rs"]
 pub mod mft;
 #[cfg(windows)]
