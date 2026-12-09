@@ -1,8 +1,9 @@
-//! Gemelo de `devices` fuera de macOS: captura de pantallas y ventanas con
-//! Windows.Graphics.Capture. Cámaras, micrófonos y audio del sistema aún no
-//! entregan nada: la fuente se queda sin imagen o sin sonido en vez de fallar.
+//! Gemelo de `devices` fuera de macOS: pantallas y ventanas con
+//! Windows.Graphics.Capture; micrófono y audio del sistema con WASAPI (ver
+//! `audio_capture`). La cámara aún no entrega nada: la fuente se queda sin imagen.
 
 use super::audio::AudioInput;
+use super::audio_capture::{Microphone, SystemAudio};
 use super::capture::FrameSlot;
 use super::sys::PixelBuffer;
 use crate::config::VideoSettings;
@@ -91,18 +92,23 @@ pub fn list_cameras() -> Vec<DeviceInfo> {
     Vec::new()
 }
 
+fn to_info(device: platform::wasapi::Device) -> DeviceInfo {
+    DeviceInfo { id: device.id, name: device.name }
+}
+
 pub fn list_microphones() -> Vec<DeviceInfo> {
-    Vec::new()
+    platform::wasapi::list_devices(true).into_iter().map(to_info).collect()
 }
 
+/// Micrófono que usa el sistema por defecto (Configuración → Sonido → Entrada).
 pub fn default_microphone() -> Option<DeviceInfo> {
-    None
+    platform::wasapi::default_device(true).map(to_info)
 }
 
-/// Nombre aproximado de un dispositivo que no está conectado, sacado de su
-/// identificador. Los que se saben leer son los uniqueID de CoreAudio: aquí, ninguno.
-pub fn name_from_unique_id(_id: &str) -> Option<String> {
-    None
+/// Nombre de un dispositivo que no está conectado: Windows lo recuerda por su
+/// identificador de endpoint.
+pub fn name_from_unique_id(id: &str) -> Option<String> {
+    platform::wasapi::device_name(id)
 }
 
 // ---------- Captura de pantalla / ventana / audio del sistema ----------
@@ -120,8 +126,10 @@ pub enum ScreenTarget {
 /// Captura de una pantalla o ventana con Windows.Graphics.Capture. Si el origen
 /// aún no existe (pantalla apagada, ventana cerrada) se reintenta hasta que
 /// aparezca o se suelte la captura; si la captura se pierde, se vuelve a abrir.
+/// Con `ScreenTarget::SystemAudio`, el audio del sistema (ver `audio_capture`).
 pub struct ScreenCapture {
     cancelled: Arc<AtomicBool>,
+    _system_audio: Option<SystemAudio>,
 }
 
 impl Drop for ScreenCapture {
@@ -134,14 +142,17 @@ impl ScreenCapture {
     pub fn start(
         target: ScreenTarget,
         slot: Option<Arc<FrameSlot>>,
-        _audio: Option<Arc<AudioInput>>,
+        audio: Option<Arc<AudioInput>>,
         _video: &VideoSettings,
         _active: Option<Arc<AtomicBool>>,
     ) -> Self {
         let cancelled = Arc::new(AtomicBool::new(false));
+        if let (ScreenTarget::SystemAudio, Some(audio)) = (&target, audio) {
+            return Self { cancelled, _system_audio: Some(SystemAudio::start(audio)) };
+        }
         let (Some(slot), false) = (slot, matches!(target, ScreenTarget::SystemAudio)) else {
             log::warn!("La captura de {target:?} aún no está disponible en este sistema");
-            return Self { cancelled };
+            return Self { cancelled, _system_audio: None };
         };
         let stop = cancelled.clone();
         let spawned = std::thread::Builder::new().name("midulive-capture".into()).spawn(move || {
@@ -170,7 +181,7 @@ impl ScreenCapture {
         if let Err(e) = spawned {
             log::error!("No se pudo crear el hilo de captura: {e}");
         }
-        Self { cancelled }
+        Self { cancelled, _system_audio: None }
     }
 }
 
@@ -205,25 +216,27 @@ fn still_there(target: &ScreenTarget) -> bool {
 }
 // ---------- Cámara y micrófono ----------
 
-/// Cámara o micrófono sin backend: no entrega muestras.
+/// Cámara (sin backend todavía: no entrega imagen) o micrófono (WASAPI).
 pub struct AvCapture {
     video: bool,
+    mic: Option<Microphone>,
 }
 
 impl AvCapture {
     pub fn camera(_device_id: &str, _slot: Arc<FrameSlot>, _canvas: (u32, u32), _active: Arc<AtomicBool>) -> Self {
         log::warn!("La captura de cámara aún no está disponible en este sistema");
-        Self { video: true }
+        Self { video: true, mic: None }
     }
 
-    pub fn microphone(_device_id: Option<&str>, _input: Arc<AudioInput>) -> Self {
-        log::warn!("La captura de micrófono aún no está disponible en este sistema");
-        Self { video: false }
+    /// `device_id`: identificador de endpoint de WASAPI; `None` = predeterminado.
+    pub fn microphone(device_id: Option<&str>, input: Arc<AudioInput>) -> Self {
+        Self { video: false, mic: Some(Microphone::start(device_id, input)) }
     }
 
-    /// Nunca: reabrirla daría lo mismo y llenaría el registro.
-    pub fn needs_restart(&self, _follow_default: bool) -> bool {
-        false
+    /// Hay que reabrir el micrófono (ver `Microphone::needs_restart`). La cámara,
+    /// sin backend, nunca: reabrirla daría lo mismo y llenaría el registro.
+    pub fn needs_restart(&self, follow_default: bool) -> bool {
+        self.mic.as_ref().is_some_and(|mic| mic.needs_restart(follow_default))
     }
 
     pub fn is_camera(&self) -> bool {

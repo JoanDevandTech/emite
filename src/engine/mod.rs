@@ -1,6 +1,9 @@
 // Fuera de macOS, parte de estos módulos sólo la leen backends que aún no existen.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod audio;
+#[cfg(windows)]
+#[path = "windows/audio_capture.rs"]
+mod audio_capture;
 #[cfg(target_os = "macos")]
 pub mod browser;
 #[cfg(not(target_os = "macos"))]
