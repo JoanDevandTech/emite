@@ -2248,7 +2248,6 @@ struct ChatCardLine {
 
 /// Tamaño de la tarjeta de un mensaje (para pruebas).
 #[cfg(test)]
-#[cfg(target_os = "macos")]
 pub fn chat_size(chat: &ChatHighlight, style: &ChatOverlayStyle, max_width: f32) -> Option<(f32, f32)> {
     appkit_text(|| chat_card(chat, style, max_width).map(|card| card.pixel_size()))
 }
@@ -2400,7 +2399,6 @@ mod chat_tests {
         assert!(wrap_lines("   ", 50.0, measure).is_empty());
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn chat_card_wraps_to_width() {
         let style = ChatOverlayStyle::default();
@@ -2439,9 +2437,9 @@ mod chat_tests {
 }
 
 #[cfg(test)]
-#[cfg(target_os = "macos")]
 mod countdown_tests {
     use super::*;
+    use crate::config::CountdownFont;
 
     #[core::prelude::v1::test]
     fn countdown_box_follows_font_size_and_background() {
@@ -2460,6 +2458,7 @@ mod countdown_tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
     #[core::prelude::v1::test]
     fn countdown_fonts_are_distinct() {
         let names: Vec<String> = CountdownFont::ALL
