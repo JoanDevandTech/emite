@@ -172,7 +172,8 @@ pub fn available(gpu: &Gpu, hevc: bool) -> bool {
     find(gpu.luid(), hevc).is_some()
 }
 
-fn startup() {
+/// Arranca Media Foundation una vez por proceso.
+pub fn startup() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     // SAFETY: inicialización global de Media Foundation; no se libera (vive todo el proceso).
     STARTED.call_once(|| unsafe {
