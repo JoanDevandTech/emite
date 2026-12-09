@@ -1,6 +1,6 @@
 name: CI
 
-# Cada PR (y main tras cada merge) compila y pasa los tests en macOS, y compila en Windows.
+# Cada PR (y main tras cada merge) compila y pasa los tests en macOS y en Windows.
 on:
   pull_request:
   push:
@@ -27,7 +27,7 @@ jobs:
       - name: Test
         run: cargo test --locked
 
-  # Windows aún no tiene backends (sin vídeo ni audio): sólo se comprueba que compila.
+  # Windows aún no tiene backends (sin vídeo ni audio): corren los tests que no los necesitan.
   windows:
     runs-on: windows-latest
     timeout-minutes: 45
@@ -42,5 +42,5 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Check
-        run: cargo check --locked
+      - name: Test
+        run: cargo test --locked
