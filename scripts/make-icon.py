@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Genera resources/AppIcon.icns: una antena de emisión en pixel-art sobre el mismo
-cuadrado oscuro redondeado que los iconos de midterm y Mini.
+"""Genera resources/AppIcon.icns y docs/icon.png: una «E» de tres barras con el punto
+de «en directo», en blanco sobre un cuadrado redondeado con degradado cálido.
 
 Requiere Pillow e `iconutil` (macOS).  Uso: ./scripts/make-icon.py [preview.png]
 """
@@ -12,50 +12,31 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 SIZE = 1024
-SS = 4  # supersampling para suavizar el borde redondeado
+SS = 4  # supersampling para suavizar los bordes redondeados
 
-INKS = {
-    "L": (237, 237, 237),  # claro
-    "M": (163, 163, 168),  # gris medio
-    "B": (87, 168, 255),  # acento
-}
+TOP = (255, 122, 61)  # naranja
+BOTTOM = (214, 36, 110)  # magenta
+INK = (255, 255, 255, 255)
 
-# Punto en directo (acento) con dos ondas a cada lado; la exterior, más tenue.
-ART = [
-    "..M...........M..",
-    ".M.............M.",
-    "M...L.......L...M",
-    "M..L...BBB...L..M",
-    "M..L...BBB...L..M",
-    "M..L...BBB...L..M",
-    "M...L.......L...M",
-    ".M.............M.",
-    "..M...........M..",
-]
-PITCH = 38
-CELL = PITCH - 4
+# Barras de la «E» (x0, y0, x1, y1) y punto en directo (cx, cy, radio), en la rejilla de 1024.
+BARS = [(300, 290, 724, 386), (300, 464, 560, 560), (300, 638, 724, 734)]
+DOT = (676, 512, 56)
 
 
 def draw() -> Image.Image:
     s = SIZE * SS
+    # Cuerpo: rejilla de iconos de macOS (cuadrado de 824 con 100 de margen).
+    mask = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((100 * SS, 100 * SS, 924 * SS - 1, 924 * SS - 1), radius=185 * SS, fill=255)
+    fade = Image.linear_gradient("L").resize((s, s))
+    body = Image.composite(Image.new("RGB", (s, s), BOTTOM), Image.new("RGB", (s, s), TOP), fade)
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    img.paste(body, (0, 0), mask)
     d = ImageDraw.Draw(img)
-    # Cuerpo: rejilla de iconos de macOS (cuadrado de 824 con 100 de margen), como midterm.
-    d.rounded_rectangle(
-        (100 * SS, 100 * SS, 924 * SS - 1, 924 * SS - 1),
-        radius=185 * SS,
-        fill=(11, 11, 11, 255),
-        outline=(41, 41, 41, 255),
-        width=6 * SS,
-    )
-    width = PITCH * (len(ART[0]) - 1) + CELL
-    height = PITCH * (len(ART) - 1) + CELL
-    ox, oy = (SIZE - width) // 2, (SIZE - height) // 2
-    for r, row in enumerate(ART):
-        for c, ch in enumerate(row):
-            if ch in INKS:
-                x, y = (ox + c * PITCH) * SS, (oy + r * PITCH) * SS
-                d.rectangle((x, y, x + CELL * SS - 1, y + CELL * SS - 1), fill=INKS[ch])
+    for x0, y0, x1, y1 in BARS:
+        d.rounded_rectangle((x0 * SS, y0 * SS, x1 * SS - 1, y1 * SS - 1), radius=(y1 - y0) * SS // 2, fill=INK)
+    cx, cy, r = DOT
+    d.ellipse(((cx - r) * SS, (cy - r) * SS, (cx + r) * SS - 1, (cy + r) * SS - 1), fill=INK)
     return img.resize((SIZE, SIZE), Image.LANCZOS)
 
 
@@ -65,6 +46,7 @@ def main() -> None:
     if len(sys.argv) > 1:  # vista previa: ./scripts/make-icon.py preview.png
         master.save(sys.argv[1])
         return
+    master.resize((256, 256), Image.LANCZOS).save(root / "docs" / "icon.png")
     with tempfile.TemporaryDirectory() as tmp:
         iconset = Path(tmp) / "AppIcon.iconset"
         iconset.mkdir()

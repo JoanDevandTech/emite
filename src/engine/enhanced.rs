@@ -109,7 +109,7 @@ fn post_body(key: &str, canvases: &[CanvasInfo]) -> serde_json::Value {
         "schema_version": "2025-01-25",
         "authentication": key,
         "client": {
-            "name": "midulive",
+            "name": "emite",
             "version": env!("CARGO_PKG_VERSION"),
             "supported_codecs": ["h264", "h265"],
         },
@@ -529,7 +529,7 @@ mod tests {
     #[test]
     fn el_cuerpo_lleva_los_lienzos() {
         let body = post_body("k", &canvases());
-        assert_eq!(body["client"]["name"], "midulive");
+        assert_eq!(body["client"]["name"], "emite");
         assert_eq!(body["preferences"]["canvases"][1]["height"], 1920);
         assert!(body["capabilities"]["memory"]["total"].as_u64().unwrap() > 0);
     }

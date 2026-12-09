@@ -1,8 +1,8 @@
 #!/bin/sh
 # Compila, firma y empaqueta la versión de Cargo.toml para publicarla:
 #
-#   dist/Midulive-X.Y.Z-macos-arm64.zip         la app
-#   dist/Midulive-X.Y.Z-macos-arm64.zip.sha256  su suma
+#   dist/Emite-X.Y.Z-macos-arm64.zip         la app
+#   dist/Emite-X.Y.Z-macos-arm64.zip.sha256  su suma
 #   dist/release-notes.md                       novedades desde la versión anterior
 #
 # Lo usan la GitHub Action de releases (.github/workflows/release.yml) y
@@ -17,8 +17,8 @@ set -eu
 cd "$(dirname "$0")/.."
 
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-APP=dist/Midulive.app
-ZIP="dist/Midulive-$VERSION-macos-arm64.zip"
+APP=dist/Emite.app
+ZIP="dist/Emite-$VERSION-macos-arm64.zip"
 NOTES=dist/release-notes.md
 
 # Sin Client ID de Twitch la app publicada no podría iniciar sesión en Twitch.
@@ -61,14 +61,14 @@ if [ "$NOTARIZED" = 0 ]; then
 	cat >> "$NOTES" <<'EOF'
 ## Install
 
-Unzip and move **Midulive** to Applications. This build is not notarized yet, so macOS blocks the first launch: open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Or, from Terminal:
+Unzip and move **Emite** to Applications. This build is not notarized yet, so macOS blocks the first launch: open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Or, from Terminal:
 
 ```sh
-xattr -dr com.apple.quarantine /Applications/Midulive.app
+xattr -dr com.apple.quarantine /Applications/Emite.app
 ```
 EOF
 else
-	printf '## Install\n\nUnzip and move **Midulive** to Applications.\n' >> "$NOTES"
+	printf '## Install\n\nUnzip and move **Emite** to Applications.\n' >> "$NOTES"
 fi
 printf '\nRequires macOS 14 or later on Apple Silicon.\n' >> "$NOTES"
 

@@ -1,64 +1,47 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" height="128" alt="Midulive icon">
+  <img src="docs/icon.png" width="128" height="128" alt="Emite icon">
 </p>
 
-<h1 align="center">Midulive</h1>
-
-<p align="center">
-  <b>Go live everywhere at once. Native on macOS, light on your Mac.</b><br>
-  A native alternative to OBS, written in Rust.
-</p>
+<h1 align="center">Emite</h1>
 
 <p align="center">
-  <a href="https://github.com/midudev/midulive/releases/latest"><b>Download for macOS</b></a>
-  &nbsp;·&nbsp;
-  <a href="docs/GUIDE.md">Guide</a>
-  &nbsp;·&nbsp;
-  <a href="docs/DEVELOPMENT.md">Build from source</a>
+  <b>Go live everywhere at once.</b><br>
+  A fork of <a href="https://github.com/midudev/midulive">Midulive</a> that is being ported to Windows.
 </p>
 
-<p align="center">
-  <img src="docs/screenshot.png" alt="Midulive with a horizontal and a vertical canvas, streaming to YouTube, Twitch, Kick and TikTok">
-</p>
+> Based on Midulive by midudev (https://github.com/midudev/midulive)
+
+Emite is an independent fork maintained by [JoanDevandTech](https://github.com/JoanDevandTech). It is not the official Midulive and is not endorsed by its author. If you are on a Mac, use [Midulive](https://github.com/midudev/midulive).
+
+## Status
+
+Work in progress: today the code still builds and runs only on macOS, like the project it comes from. The Windows port goes in phases:
+
+- [x] Fork with its own name, icon and CI
+- [ ] Platform-neutral core: the code compiles on Windows and the UI opens
+- [ ] Windows engine: Direct3D 11 compositor, screen capture, microphone, H.264 and AAC through Media Foundation, streaming
+- [ ] The other sources: windows, system audio, camera, text, images, chat, video files
+- [ ] Browser sources, background removal, installer
 
 ## Features
+
+Inherited from Midulive:
 
 - **Multistream** to YouTube, Twitch, Kick, Instagram, TikTok, X or any RTMP server. Encoded once, sent everywhere; a dropped destination reconnects on its own.
 - **Horizontal and vertical at the same time**: a second 9:16 canvas with its own layout for TikTok, Instagram and YouTube Shorts.
 - **Twitch and YouTube built in**: sign in and the stream key sets itself. Both chats in one panel, stream title and category without leaving the app, Twitch Enhanced Broadcasting.
 - **Sources**: screen, window, camera, mic, images, video, text, countdowns, web pages and on-screen chat.
-- **Camera background removal** without a green screen, on the Neural Engine.
-- **Recording** to MP4 straight from the stream, no second encode. The file stays playable even if your Mac loses power.
+- **Camera background removal** without a green screen.
+- **Recording** to MP4 straight from the stream, no second encode.
 - **Built for long streams**: adaptive bitrate when your upload struggles, and cameras, mics and captures that recover by themselves.
 - In **English and Spanish**.
 
-## Light by design
-
-Midulive vs OBS Studio, streaming the same scene (4K screen, 4K camera, microphone and a web overlay):
-
-|                    | Midulive     | OBS Studio 33 | Midulive uses |
-| ------------------ | ------------ | ------------- | ------------- |
-| CPU (one core)     | **27 %**     | 37 %          | 27 % less     |
-| Memory             | **659 MB**   | 1,579 MB      | 58 % less     |
-| GPU time           | **73 ms/s**  | 120 ms/s      | 39 % less     |
-| Threads            | **46**       | 131           | 65 % less     |
-
-<sub>Apple M4 Max. H.264 1080p30 at 6000 kbps CBR, hardware encoder, to a local RTMP server; average of 60 s. OBS Studio 33.0.3 with the OpenGL renderer; web overlay processes included.</sub>
-
-Video never touches the CPU: capture, compositing (Metal), preview and hardware encoding (VideoToolbox) share the same GPU buffers. When nothing on screen changes, nothing is redrawn. No Electron, no Chromium, no ffmpeg.
-
-## Install
-
-1. Download the latest `Midulive-…-macos-arm64.zip` from [Releases](https://github.com/midudev/midulive/releases/latest).
-2. Unzip it and move **Midulive** to Applications.
-3. Open it, add your stream keys in **Settings → Stream** (`⌘,`) and hold **Start Streaming**.
-
-Requires macOS 14 or later on Apple Silicon.
-
 ## Build from source
 
+Needs macOS 14 or later and a recent stable Rust (tested with 1.100).
+
 ```sh
-git clone https://github.com/midudev/midulive && cd midulive
+git clone https://github.com/JoanDevandTech/emite && cd emite
 cargo run --release
 ```
 
@@ -66,13 +49,13 @@ Signing in to Twitch or YouTube needs your own app credentials in `.env.local`: 
 
 ## Thanks
 
-To [OBS Studio](https://obsproject.com) and everyone who has built it over the years. For more than a decade they have made live streaming free and open for everyone, and their work is the bar every streaming app is measured against. Midulive is an independent project that shares no code with OBS Studio, but it owes a lot to the path they opened. Thank you.
+To [midudev](https://github.com/midudev) for writing Midulive and releasing it as free software, and to [OBS Studio](https://obsproject.com) and everyone who has built it over the years.
 
 ## License
 
-Midulive is free software under the [GNU GPL v3](LICENSE), with two [additional terms](NOTICE.md):
+Emite is free software under the [GNU GPL v3](LICENSE), with the [additional terms](NOTICE.md) of Midulive, which also apply to anything built from Emite:
 
-- **Credit**: anything built from Midulive must say *"Based on Midulive by midudev"* in its About window.
-- **Name and icon**: forks need their own name and icon. See [TRADEMARKS.md](TRADEMARKS.md).
+- **Credit**: it must say *"Based on Midulive by midudev"* in its About window.
+- **Name and icon**: "Midulive" and its icon are trademarks of midudev and are not used here. See [TRADEMARKS.md](TRADEMARKS.md).
 
 Third-party notices are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Platform logos are trademarks of their owners.
