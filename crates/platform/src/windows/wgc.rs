@@ -18,14 +18,20 @@ use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
-use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Devices::Display::{
+    DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO,
+    DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo,
+    GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW};
 use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GWL_EXSTYLE, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+    EnumWindows, GWL_EXSTYLE, GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
     IsIconic, IsWindowVisible, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, IInspectable, Interface};
@@ -37,6 +43,12 @@ use crate::d3d::{Gpu, Texture};
 pub struct Monitor {
     /// Nombre GDI estable mientras no cambie la conexión, por ejemplo `\\.\DISPLAY1`.
     pub id: String,
+    /// El número de ese nombre (1 en `\\.\DISPLAY1`).
+    pub number: u32,
+    /// Ruta del dispositivo del monitor: no cambia aunque cambie el nombre GDI.
+    pub uuid: String,
+    /// Nombre del monitor («DELL U2723QE»); vacío si el sistema no lo da.
+    pub name: String,
     /// Posición y tamaño en el escritorio, en píxeles físicos.
     pub x: i32,
     pub y: i32,
@@ -52,6 +64,64 @@ pub struct Window {
     pub id: u64,
     pub title: String,
     pub pid: u32,
+    /// Nombre del ejecutable sin extensión.
+    pub app: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Nombre del ejecutable de un proceso, sin carpeta ni extensión.
+fn process_name(pid: u32) -> String {
+    // SAFETY: el identificador de proceso se cierra antes de salir; el búfer tiene el
+    // tamaño que se declara.
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return String::new() };
+        let mut buf = [0u16; 512];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+        let _ = CloseHandle(process);
+        if !ok {
+            return String::new();
+        }
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    }
+}
+
+/// Nombre y ruta de dispositivo de cada monitor activo, por su nombre GDI.
+fn monitor_names() -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    // SAFETY: los arrays tienen el tamaño que devuelve el propio sistema; cada
+    // consulta lleva su cabecera con el tamaño de la estructura.
+    unsafe {
+        let (mut paths, mut modes) = (0u32, 0u32);
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths, &mut modes).is_err() {
+            return out;
+        }
+        let mut path_info = vec![DISPLAYCONFIG_PATH_INFO::default(); paths as usize];
+        let mut mode_info = vec![DISPLAYCONFIG_MODE_INFO::default(); modes as usize];
+        if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut paths, path_info.as_mut_ptr(), &mut modes, mode_info.as_mut_ptr(), None).is_err() {
+            return out;
+        }
+        for path in &path_info[..paths as usize] {
+            let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
+            source.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+            source.header.size = size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+            source.header.adapterId = path.sourceInfo.adapterId;
+            source.header.id = path.sourceInfo.id;
+            let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
+            target.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+            target.header.size = size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32;
+            target.header.adapterId = path.targetInfo.adapterId;
+            target.header.id = path.targetInfo.id;
+            if DisplayConfigGetDeviceInfo(&mut source.header) != 0 || DisplayConfigGetDeviceInfo(&mut target.header) != 0 {
+                continue;
+            }
+            let text = |s: &[u16]| String::from_utf16_lossy(&s[..s.iter().position(|c| *c == 0).unwrap_or(s.len())]);
+            out.push((text(&source.viewGdiDeviceName), text(&target.monitorFriendlyDeviceName), text(&target.monitorDevicePath)));
+        }
+    }
+    out
 }
 
 /// Pantallas conectadas, la principal primero.
@@ -65,8 +135,13 @@ pub fn monitors() -> Vec<Monitor> {
         if unsafe { GetMonitorInfoW(monitor, &mut info.monitorInfo) }.as_bool() {
             let r = info.monitorInfo.rcMonitor;
             let len = info.szDevice.iter().position(|c| *c == 0).unwrap_or(info.szDevice.len());
+            let id = String::from_utf16_lossy(&info.szDevice[..len]);
+            let number = id.trim_start_matches(|c: char| !c.is_ascii_digit()).parse().unwrap_or(0);
             list.push(Monitor {
-                id: String::from_utf16_lossy(&info.szDevice[..len]),
+                id,
+                number,
+                uuid: String::new(),
+                name: String::new(),
                 x: r.left,
                 y: r.top,
                 width: (r.right - r.left).max(0) as u32,
@@ -81,6 +156,13 @@ pub fn monitors() -> Vec<Monitor> {
     // SAFETY: la devolución de llamada sólo usa `list`, que sobrevive a la llamada.
     unsafe {
         let _ = EnumDisplayMonitors(None, None, Some(add), LPARAM(&mut list as *mut _ as isize));
+    }
+    let names = monitor_names();
+    for monitor in &mut list {
+        if let Some((_, name, path)) = names.iter().find(|(gdi, ..)| *gdi == monitor.id) {
+            monitor.name = name.clone();
+            monitor.uuid = path.clone();
+        }
     }
     list.sort_by_key(|m| !m.primary);
     list
@@ -111,7 +193,16 @@ pub fn windows() -> Vec<Window> {
             if pid == std::process::id() {
                 return true.into();
             }
-            list.push(Window { id: hwnd.0 as u64, title: String::from_utf16_lossy(&buf[..n.max(0) as usize]), pid });
+            let mut rect = RECT::default();
+            let _ = GetWindowRect(hwnd, &mut rect);
+            list.push(Window {
+                id: hwnd.0 as u64,
+                title: String::from_utf16_lossy(&buf[..n.max(0) as usize]),
+                pid,
+                app: process_name(pid),
+                width: (rect.right - rect.left).max(0) as u32,
+                height: (rect.bottom - rect.top).max(0) as u32,
+            });
         }
         true.into()
     }

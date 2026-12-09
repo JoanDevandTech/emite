@@ -59,6 +59,9 @@ pub mod aac;
 #[path = "windows/cv.rs"]
 pub mod cv;
 #[cfg(windows)]
+#[path = "windows/compose.rs"]
+pub mod compose;
+#[cfg(windows)]
 #[path = "windows/d3d.rs"]
 pub mod d3d;
 #[cfg(windows)]
