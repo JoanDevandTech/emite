@@ -183,9 +183,15 @@ impl PixelBuffer {
             }
             return (out.len() == w * h * 4).then_some(out);
         }
+        self.bgra_scaled(w, h)
+    }
+
+    /// La imagen escalada a `width` × `height` en BGRA (filas sin relleno),
+    /// convertida y reducida en la GPU.
+    pub fn bgra_scaled(&self, width: usize, height: usize) -> Option<Vec<u8>> {
         let texture = self.texture()?;
         let video_range = self.0.format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
-        Gpu::shared()?.read_bgra(&texture, w as u32, h as u32, self.0.matrix == ColorMatrix::Bt709, video_range)
+        Gpu::shared()?.read_bgra(&texture, width as u32, height as u32, self.0.matrix == ColorMatrix::Bt709, video_range)
     }
 }
 

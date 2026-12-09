@@ -80,6 +80,12 @@ pub mod mfplay;
 #[path = "windows/mft.rs"]
 pub mod mft;
 #[cfg(windows)]
+#[path = "windows/ml.rs"]
+mod ml;
+#[cfg(windows)]
+#[path = "windows/segment.rs"]
+pub mod segment;
+#[cfg(windows)]
 #[path = "windows/wasapi.rs"]
 pub mod wasapi;
 #[cfg(windows)]
