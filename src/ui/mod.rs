@@ -274,7 +274,8 @@ fn apply_theme(cx: &mut App) {
         t.slider_bar = palette::accent();
         t.radius = px(6.);
         t.radius_lg = px(10.);
-        t.font_size = px(13.);
+        // Fuera de macOS el mismo tamaño se lee más pequeño: un punto más (+8 %).
+        t.font_size = px(mac_or(13., 14.));
     });
 }
 
