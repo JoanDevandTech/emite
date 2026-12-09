@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>Midulive</string>
+	<string>Emite</string>
 	<key>CFBundleDisplayName</key>
-	<string>Midulive</string>
+	<string>Emite</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.midu.midulive</string>
+	<string>com.joandev.emite</string>
 	<key>CFBundleExecutable</key>
 	<string>midulive</string>
 	<key>CFBundleIconFile</key>
@@ -40,13 +40,13 @@
 		<string>es</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Midulive uses the camera as a video source for your streams and recordings.</string>
+	<string>Emite uses the camera as a video source for your streams and recordings.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Midulive uses the microphone as an audio source for your streams and recordings.</string>
+	<string>Emite uses the microphone as an audio source for your streams and recordings.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Midulive captures the screens and windows you add as sources.</string>
+	<string>Emite captures the screens and windows you add as sources.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Midulive captures system audio to include it in your streams.</string>
+	<string>Emite captures system audio to include it in your streams.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Fuentes de navegador: overlays en http (p. ej. localhost). Sólo afecta a WebKit. -->

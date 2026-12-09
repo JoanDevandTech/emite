@@ -33,7 +33,7 @@ fn main() {
     }
     logging::init();
     log::info!(
-        "Midulive {} · macOS {} · {}",
+        "Emite {} · macOS {} · {}",
         env!("CARGO_PKG_VERSION"),
         platform::process::sysctl_string("kern.osproductversion").unwrap_or_default(),
         platform::process::sysctl_string("machdep.cpu.brand_string").unwrap_or_default(),

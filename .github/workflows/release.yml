@@ -55,8 +55,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          zip="dist/Midulive-$VERSION-macos-arm64.zip"
+          zip="dist/Emite-$VERSION-macos-arm64.zip"
           gh release create "v$VERSION" "$zip" "$zip.sha256" \
             --target "$GITHUB_SHA" \
-            --title "Midulive $VERSION" \
+            --title "Emite $VERSION" \
             --notes-file dist/release-notes.md

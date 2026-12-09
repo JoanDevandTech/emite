@@ -1792,7 +1792,7 @@ impl Config {
             return PathBuf::from(dir).join("config.json");
         }
         let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-        base.join("Midulive").join("config.json")
+        base.join("Emite").join("config.json")
     }
 
     pub fn load() -> Self {
