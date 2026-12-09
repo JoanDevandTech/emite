@@ -17,12 +17,24 @@ mod youtube;
 mod mouse_tests;
 #[cfg(test)]
 mod ui_tests;
+// Fuera de macOS: atajos con Ctrl, menús dentro de la ventana y textos sin el Mac.
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/mod.rs"]
+mod windows;
 
 use crate::config::{Config, Platform};
 use crate::i18n::tr;
 use gpui_kit::component::{Icon, Sizable as _, Theme, ThemeMode, TitleBar};
 use gpui_kit::*;
 use std::borrow::Cow;
+
+/// Texto que sólo es cierto en macOS, con su versión para el resto de sistemas.
+#[cfg(target_os = "macos")]
+pub fn mac_or<T>(mac: T, _other: T) -> T {
+    mac
+}
+#[cfg(not(target_os = "macos"))]
+pub use self::windows::mac_or;
 
 actions!(
     midulive,
@@ -267,6 +279,9 @@ fn apply_theme(cx: &mut App) {
 }
 
 fn bind_keys(cx: &mut App) {
+    // Fuera de macOS la misma lista registra cada «cmd-» como «ctrl-».
+    #[cfg(not(target_os = "macos"))]
+    use self::windows::KeyBinding;
     cx.bind_keys([
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
@@ -299,6 +314,8 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-c", CopyItem, Some("Midulive")),
         KeyBinding::new("cmd-v", PasteItem, Some("Midulive")),
     ]);
+    #[cfg(not(target_os = "macos"))]
+    windows::bind_keys(cx);
 }
 
 /// Menús de la app, en el idioma actual (se rehacen al cambiarlo).
@@ -325,6 +342,8 @@ pub fn set_menus(cx: &mut App) {
             MenuItem::action(tr("Mostrar / ocultar panel de chat", "Show / Hide Chat Panel"), ToggleChatPanel),
         ]),
     ]);
+    #[cfg(not(target_os = "macos"))]
+    windows::menus_changed(cx);
 }
 
 pub fn run() {

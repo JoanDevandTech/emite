@@ -1247,11 +1247,16 @@ mod tests {
         let mut cx = VisualTestContext::from_window(handle, cx);
         let height = |cx: &mut VisualTestContext| cx.debug_bounds("chat-line-on-stream").unwrap().size.height;
         let normal = height(&mut cx);
-        cx.simulate_keystrokes("cmd-+ cmd-= cmd-+");
+        cx.simulate_keystrokes(crate::ui::mac_or("cmd-+ cmd-= cmd-+", "ctrl-+ ctrl-= ctrl-+"));
         assert!(height(&mut cx) > normal, "⌘+ agranda la letra");
-        cx.simulate_keystrokes("cmd-- cmd-- cmd--");
+        cx.simulate_keystrokes(crate::ui::mac_or("cmd-- cmd-- cmd--", "ctrl-- ctrl-- ctrl--"));
         assert_eq!(height(&mut cx), normal, "⌘- la reduce");
 
+        // Fuera de macOS aún no hay compositor que coloque la tarjeta: hasta aquí.
+        if cfg!(not(target_os = "macos")) {
+            main.update(&mut cx, |m, _| m.engine.shutdown());
+            return;
+        }
         // La X de la tarjeta, cuando el motor ya la ha colocado en el lienzo.
         let start = std::time::Instant::now();
         let button = loop {

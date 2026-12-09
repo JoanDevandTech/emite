@@ -847,6 +847,7 @@ impl Mixer {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "macos")]
     fn encode_noise(bitrate_kbps: u32) -> (usize, usize) {
         let mut enc = aac_encoder(SAMPLE_RATE, bitrate_kbps).expect("encoder");
         let (mut produced, mut bytes) = (0, 0);
@@ -869,6 +870,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn aac_encodes_blocks_at_requested_bitrate() {
         let (produced, avg_low) = encode_noise(96);
         assert!(produced >= 58, "sólo {produced} paquetes AAC");
@@ -879,6 +881,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn aac_reanchors_to_session_time_after_repeated_mixer_stalls() {
         let mixer = Mixer {
             mic: Arc::default(), system: Arc::default(), media: Mutex::default(),
@@ -909,6 +912,7 @@ mod tests {
 
     /// Instagram recibe el audio a 44,1 kHz: el mismo, con el mismo reloj.
     #[test]
+    #[cfg(target_os = "macos")]
     fn a_second_rate_keeps_the_clock_of_the_first() {
         let mixer = Mixer {
             mic: Arc::default(), system: Arc::default(), media: Mutex::default(),
@@ -938,6 +942,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn manual_resync_keeps_shared_aac_continuous_for_recording() {
         let encode = |resync: bool| {
             let mixer = Mixer {

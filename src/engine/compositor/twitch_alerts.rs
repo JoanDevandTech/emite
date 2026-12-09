@@ -5,7 +5,10 @@
 //! los codificadores de Twitch (y el preview, donde la interfaz las marca).
 
 use super::*;
-use crate::config::{TwitchAlert, TwitchAlertEvent, TwitchAlertStyle};
+use crate::config::{TwitchAlert, TwitchAlertStyle};
+#[cfg(target_os = "macos")]
+use crate::config::TwitchAlertEvent;
+#[cfg(target_os = "macos")]
 use platform::consts::NSFontDescriptorSystemDesignMonospaced;
 use std::sync::Arc;
 use std::time::Instant;
@@ -149,6 +152,7 @@ impl Compositor {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn alert_font(font: CountdownFont, size: f64, weight: f64) -> Retained<NSFont> {
     let base = NSFont::systemFontOfSize_weight(size, weight);
     let design = match font {
@@ -164,6 +168,7 @@ fn alert_font(font: CountdownFont, size: f64, weight: f64) -> Retained<NSFont> {
 /// Tarjeta de la alerta: la foto del autor (o un círculo de su color con su
 /// inicial), su nombre y qué ha hecho, y debajo su mensaje partido en líneas de
 /// como mucho `max_width` píxeles.
+#[cfg(target_os = "macos")]
 fn alert_card(alert: &TwitchAlert, style: &TwitchAlertStyle, max_width: f32) -> Option<Card> {
     let size = style.size.clamp(8.0, 400.0) as f64;
     let (pad_x, pad_y) = ((size * 0.7).round(), (size * 0.6).round());
@@ -221,11 +226,13 @@ fn alert_card(alert: &TwitchAlert, style: &TwitchAlertStyle, max_width: f32) -> 
 
 /// Tamaño de la tarjeta de una alerta (para pruebas).
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 pub fn alert_size(alert: &TwitchAlert, style: &TwitchAlertStyle, max_width: f32) -> Option<(f32, f32)> {
     appkit_text(|| alert_card(alert, style, max_width).map(|card| card.pixel_size()))
 }
 
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 mod tests {
     use super::*;
     use crate::config::Scene;

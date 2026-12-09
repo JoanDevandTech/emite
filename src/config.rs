@@ -885,6 +885,7 @@ impl Default for BrowserSource {
 
 impl BrowserSource {
     /// URL lista para cargar: añade `https://` si falta y acepta rutas locales.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn resolved_url(&self) -> Option<String> {
         let url = self.url.trim();
         if url.is_empty() {
@@ -1952,6 +1953,7 @@ impl Config {
     /// Guarda sólo si ningún estado posterior (`seq` mayor) se ha guardado ya en la misma ruta.
     pub fn save_seq(&self, seq: u64) -> std::io::Result<()> {
         use std::io::Write;
+        #[cfg(unix)]
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         // Un guardado de fondo y el de salir pueden coincidir: con el mismo
         // temporal, uno truncaría el que el otro está a punto de renombrar, o un
@@ -1968,12 +1970,13 @@ impl Config {
             std::fs::create_dir_all(dir)?;
         }
         let tmp = path.with_extension("json.tmp");
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        // Fuera de Unix no hay modos: el archivo hereda los permisos de la carpeta del usuario.
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options.open(&tmp)?;
+        #[cfg(unix)]
         let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
         file.write_all(&data)?;
         file.sync_all()?;
@@ -2411,6 +2414,8 @@ mod canvas_tests {
         assert_eq!(url("streamlabs.com/alert"), Some("https://streamlabs.com/alert".into()));
         assert_eq!(url("http://localhost:3000"), Some("http://localhost:3000".into()));
         assert_eq!(url("/Users/yo/overlay.html"), Some("file:///Users/yo/overlay.html".into()));
+        // Con rutas de Windows (`C:\…`) `resolved_url` aún no da una URL de archivo válida.
+        #[cfg(unix)]
         assert!(url("~/overlay.html").unwrap().starts_with("file:///"));
     }
 

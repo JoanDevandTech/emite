@@ -121,10 +121,13 @@ pub fn add_source(m: &mut MainView, kind: NewSource, window: &mut Window, cx: &m
                 this.update_in(cx, |m, window, cx| {
                     if !is_supported_video(&path) {
                         window.push_notification(
-                            Notification::warning(tr(
+                            Notification::warning(super::mac_or(tr(
                                 "macOS sólo reproduce MP4, MOV y M4V. Convierte el archivo a uno de esos formatos.",
                                 "macOS only plays MP4, MOV and M4V. Convert the file to one of those formats.",
-                            ))
+                            ), tr(
+                                "Sólo se reproducen MP4, MOV y M4V. Convierte el archivo a uno de esos formatos.",
+                                "Only MP4, MOV and M4V can be played. Convert the file to one of those formats.",
+                            )))
                             .title(tr("Formato de vídeo no compatible", "Unsupported video format")),
                             cx,
                         );

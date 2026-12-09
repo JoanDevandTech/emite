@@ -8,8 +8,11 @@
 use super::*;
 use crate::config::{ChatBackground, ChatFeed, Platform};
 use crate::i18n::{is_english, tr};
+#[cfg(target_os = "macos")]
 use platform::cg::Bitmap;
+#[cfg(target_os = "macos")]
 use platform::consts::NSFontDescriptorSystemDesignMonospaced;
+#[cfg(target_os = "macos")]
 use dispatch2::{DispatchQoS, GlobalQueueIdentifier};
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 use std::sync::Arc;
@@ -134,9 +137,12 @@ impl Feed {
         }
         let (tx, rx) = sync_channel(1);
         self.job = Some(rx);
+        #[cfg(target_os = "macos")]
         DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(DispatchQoS::Utility)).exec_async(move || {
             let _ = tx.send(objc2::rc::autoreleasepool(|_| build(style, size, &messages, live, shown, rows)));
         });
+        #[cfg(not(target_os = "macos"))]
+        utility_async(move || _ = tx.send(build(style, size, &messages, live, shown, rows)));
     }
 
     /// Cuánto han entrado los mensajes nuevos: de 0 a 1, frenando al final.
@@ -304,6 +310,7 @@ fn stack(rows: &[(Arc<Bitmap>, usize)], width: usize, height: usize, gap: usize)
 
 /// Un mensaje: el logo de su plataforma, el nombre y el texto seguido, en líneas
 /// de como mucho `width` píxeles.
+#[cfg(target_os = "macos")]
 fn message_card(message: &ChatMessage, style: &ChatFeed, width: f64, logo: Option<CFRetained<CGImage>>) -> Option<Card> {
     let chat = &message.content;
     let size = style.size as f64;
@@ -360,9 +367,11 @@ fn message_card(message: &ChatMessage, style: &ChatFeed, width: f64, logo: Optio
 }
 
 /// Los logos ya descodificados.
+#[cfg(target_os = "macos")]
 #[derive(Default)]
 struct Logos(Vec<(Platform, Option<CFRetained<CGImage>>)>);
 
+#[cfg(target_os = "macos")]
 impl Logos {
     fn get(&mut self, platform: Platform) -> Option<CFRetained<CGImage>> {
         if let Some((_, logo)) = self.0.iter().find(|(p, _)| *p == platform) {
@@ -413,6 +422,7 @@ fn sample_messages() -> Vec<ChatMessage> {
 }
 
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 mod tests {
     use super::*;
     use core::prelude::v1::test;

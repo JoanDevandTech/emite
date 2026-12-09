@@ -729,10 +729,10 @@ impl SettingsView {
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(tr(
+                    .child(super::mac_or(tr(
                         "Las claves se guardan sólo en este Mac (archivo con permisos 600).",
                         "Keys are stored only on this Mac (file with 600 permissions).",
-                    )),
+                    ), tr("Las claves se guardan sólo en este equipo.", "Keys are stored only on this computer."))),
             )
     }
 
@@ -1011,10 +1011,10 @@ impl SettingsView {
             ))
             .child(field(
                 tr("Audio del sistema", "System audio"),
-                Some(tr(
+                Some(super::mac_or(tr(
                     "Captura lo que suena en el Mac (requiere el permiso de grabación de pantalla). El audio de Emite se excluye.",
                     "Captures what plays on the Mac (needs the screen recording permission). Emite's own audio is left out.",
-                )),
+                ), tr("Captura lo que suena en el equipo.", "Captures what plays on the computer."))),
                 Switch::new("system-enabled").checked(audio.system_enabled).on_change(on(main, |m, on: &bool, _, cx| {
                     m.config.audio.system_enabled = *on;
                     m.audio_changed(cx);
@@ -1054,7 +1054,7 @@ impl SettingsView {
                 .detach();
             },
         ));
-        let reveal = Button::new("reveal-dir").ghost().small().icon(IconName::FolderOpen).tooltip(tr("Abrir en Finder", "Open in Finder")).on_click(
+        let reveal = Button::new("reveal-dir").ghost().small().icon(IconName::FolderOpen).tooltip(super::mac_or(tr("Abrir en Finder", "Open in Finder"), tr("Abrir la carpeta", "Open folder"))).on_click(
             on(&main, |m, _: &ClickEvent, _, cx| cx.open_with_system(std::path::Path::new(&m.config.output.record_dir))),
         );
         let app: &App = cx;
@@ -1202,10 +1202,10 @@ impl SettingsView {
             )
             .when(missing_permission, |el| {
                 el.child(notice(
-                    tr(
+                    super::mac_or(tr(
                         "Falta el permiso de Accesibilidad: actívalo para Emite en Ajustes del Sistema → Privacidad y seguridad → Accesibilidad.",
                         "Accessibility permission missing: turn it on for Emite in System Settings → Privacy & Security → Accessibility.",
-                    ),
+                    ), tr("Los botones extra del ratón aún no funcionan en este sistema.", "Extra mouse buttons don't work on this system yet.")),
                     cx,
                 ))
             })

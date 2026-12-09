@@ -76,6 +76,11 @@ pub struct CanvasInfo {
 
 /// Pide la configuración a Twitch (bloquea: llamar fuera del hilo de la UI).
 pub fn request(key: &str, canvases: &[CanvasInfo]) -> Result<Plan> {
+    // `post_body` describe un Mac (sistema, CPU y GPU): fuera de macOS aún no se pide
+    // nada a Twitch, que recibe la emisión normal.
+    if cfg!(not(target_os = "macos")) {
+        bail!("{}", tr("aún no funciona en este sistema", "it doesn't work on this system yet"));
+    }
     let body = post_body(key, canvases);
     let response = http::request("POST", CONFIG_URL, &[], Body::Json(&body))
         .context(tr("No se pudo pedir la configuración a Twitch", "Could not request the configuration from Twitch"))?;
@@ -93,6 +98,10 @@ fn post_body(key: &str, canvases: &[CanvasInfo]) -> serde_json::Value {
     let cpu = sysctl_string("machdep.cpu.brand_string").unwrap_or_else(|| "Apple Silicon".into());
     let total = sysctl_u64("hw.memsize").unwrap_or(0);
     let free = sysctl_u64("vm.page_free_count").unwrap_or(0).saturating_mul(sysctl_u64("hw.pagesize").unwrap_or(16384));
+    // Fuera de macOS aún no se lee la versión del sistema.
+    #[cfg(not(target_os = "macos"))]
+    let (os_version_string, release) = (String::new(), "unknown");
+    #[cfg(target_os = "macos")]
     let (os_version_string, release) = objc2::rc::autoreleasepool(|_| {
         let info = objc2_foundation::NSProcessInfo::processInfo();
         let version = info.operatingSystemVersion();
@@ -531,6 +540,7 @@ mod tests {
         let body = post_body("k", &canvases());
         assert_eq!(body["client"]["name"], "emite");
         assert_eq!(body["preferences"]["canvases"][1]["height"], 1920);
+        #[cfg(target_os = "macos")]
         assert!(body["capabilities"]["memory"]["total"].as_u64().unwrap() > 0);
     }
 

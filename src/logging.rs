@@ -57,12 +57,20 @@ fn timestamp() -> String {
 }
 
 /// Carpeta del registro (`MIDULIVE_LOG_DIR` la cambia).
+#[cfg(target_os = "macos")]
 fn log_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("MIDULIVE_LOG_DIR") {
         return Some(PathBuf::from(dir));
     }
     Some(dirs::home_dir()?.join("Library/Logs/Emite"))
 }
+
+// Fuera de macOS no hay `~/Library/Logs`: la carpeta de datos locales del usuario.
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/logging.rs"]
+mod windows;
+#[cfg(not(target_os = "macos"))]
+use self::windows::log_dir;
 
 /// Ruta del registro, si se pudo abrir.
 pub fn path() -> Option<&'static Path> {

@@ -39,7 +39,7 @@ pub fn status_item(main: &Entity<MainView>, cx: &App) -> Stateful<Div> {
     let found = findings(s, m.config.output.encoder);
     let level = gpu::level(&found);
     let text = match (&s.gpu.renderer, s.gpu.utilization) {
-        (Renderer::Failed, _) => tr("GPU: sin Metal", "GPU: no Metal").to_string(),
+        (Renderer::Failed, _) => super::mac_or(tr("GPU: sin Metal", "GPU: no Metal"), tr("GPU: no disponible", "GPU: unavailable")).to_string(),
         (_, Some(u)) => trf!("GPU {u:.0} %", "GPU {u:.0}%"),
         (_, None) => "GPU".to_string(),
     };
@@ -151,7 +151,14 @@ fn stages(s: &Stats, configured: EncoderKind, cx: &App) -> Div {
     let (composition, composition_level) = match &s.gpu.renderer {
         Renderer::Metal { name, .. } => (format!("Metal · {name}"), Level::Ok),
         Renderer::Pending => (tr("Sin componer todavía", "Not compositing yet").into(), Level::Ok),
-        Renderer::Failed => (tr("Sin GPU: no se pudo crear el dispositivo Metal", "No GPU: could not create the Metal device").into(), Level::Bad),
+        Renderer::Failed => (
+            super::mac_or(
+                tr("Sin GPU: no se pudo crear el dispositivo Metal", "No GPU: could not create the Metal device"),
+                tr("Sin GPU: aún no se compone en este sistema", "No GPU: compositing isn't available on this system yet"),
+            )
+            .into(),
+            Level::Bad,
+        ),
     };
     let encoder_rows: Vec<Div> = if s.encoders.is_empty() {
         let level = if configured == EncoderKind::H264Software { Level::Warn } else { Level::Ok };
@@ -204,9 +211,12 @@ fn stages(s: &Stats, configured: EncoderKind, cx: &App) -> Div {
 
 fn encoder_name(kind: EncoderKind, status: Option<&EncoderStatus>) -> String {
     let base = match kind {
-        EncoderKind::H264Hardware => "VideoToolbox H.264",
-        EncoderKind::HevcHardware => "VideoToolbox HEVC",
-        EncoderKind::H264Software => tr("VideoToolbox H.264 por software (CPU)", "VideoToolbox H.264 software (CPU)"),
+        EncoderKind::H264Hardware => super::mac_or("VideoToolbox H.264", "H.264"),
+        EncoderKind::HevcHardware => super::mac_or("VideoToolbox HEVC", "HEVC"),
+        EncoderKind::H264Software => super::mac_or(
+            tr("VideoToolbox H.264 por software (CPU)", "VideoToolbox H.264 software (CPU)"),
+            tr("H.264 por software (CPU)", "H.264 software (CPU)"),
+        ),
     };
     match (kind, status.and_then(|s| s.hardware)) {
         (EncoderKind::H264Software, _) => base.into(),

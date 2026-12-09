@@ -1,18 +1,48 @@
+// Fuera de macOS, parte de estos módulos sólo la leen backends que aún no existen.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod audio;
+#[cfg(target_os = "macos")]
 pub mod browser;
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/browser.rs"]
+pub mod browser;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod capture;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod compositor;
 pub mod core;
+#[cfg(target_os = "macos")]
+pub mod devices;
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/devices.rs"]
 pub mod devices;
 pub mod enhanced;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod flv;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub mod gpu;
+#[cfg(target_os = "macos")]
 pub mod media;
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/media.rs"]
+pub mod media;
+// Fuera de macOS, el `objc2::rc::autoreleasepool` del código compartido sólo ejecuta el cierre.
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/objc2.rs"]
+pub mod objc2;
 pub mod output;
 pub mod recorder;
 pub mod rtmp;
+#[cfg(target_os = "macos")]
+pub mod segment;
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/segment.rs"]
 pub mod segment;
 pub mod sys;
+#[cfg(target_os = "macos")]
+pub mod video_encoder;
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/video_encoder.rs"]
 pub mod video_encoder;
 pub mod voice;
 

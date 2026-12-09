@@ -28,6 +28,7 @@ fn main() {
     // modo (`cargo run`, terminal), el proceso se reemplaza a sí mismo con ella
     // (`exec`, mismo PID): cambiar el entorno en marcha no es seguro, porque los
     // frameworks del sistema ya han creado hilos que podrían leerlo a la vez.
+    #[cfg(target_os = "macos")]
     if std::env::var_os("Malloc").is_none() {
         relaunch_with_env("Malloc", "1");
     }
@@ -47,11 +48,16 @@ fn main() {
         // (AVFoundation lo necesita para entregar muestras).
         std::thread::spawn(move || std::process::exit(selftest::run(&args)));
         // Las fuentes de navegador necesitan NSApplication (sin icono en el Dock).
+        #[cfg(target_os = "macos")]
         if let Some(mtm) = objc2::MainThreadMarker::new() {
             let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
             app.setActivationPolicy(objc2_app_kit::NSApplicationActivationPolicy::Accessory);
         }
+        #[cfg(target_os = "macos")]
         objc2_core_foundation::CFRunLoop::run();
+        // Sin run loop que atender, el hilo principal sólo espera a que la prueba salga.
+        #[cfg(not(target_os = "macos"))]
+        std::thread::sleep(std::time::Duration::MAX);
         return;
     }
     ui::run();
@@ -59,6 +65,7 @@ fn main() {
 
 /// Reemplaza el proceso por el mismo ejecutable, con los mismos argumentos y
 /// `key=value` en el entorno. Sólo vuelve si no se pudo (y se sigue sin ella).
+#[cfg(target_os = "macos")]
 fn relaunch_with_env(key: &str, value: &str) {
     use std::os::unix::process::CommandExt;
     let Ok(exe) = std::env::current_exe() else { return };
