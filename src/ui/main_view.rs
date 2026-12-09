@@ -51,6 +51,12 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+#[cfg(not(target_os = "macos"))]
+use crate::engine::objc2;
+// Fuera de macOS: páginas de los destinos sin Helium y preview sin `paint_surface`.
+#[cfg(not(target_os = "macos"))]
+#[path = "windows/main_view.rs"]
+mod windows;
 
 /// `MIDULIVE_DEBUG_UI`: traza ticks y repintados del preview. Se lee una vez
 /// (consultar el entorno en cada frame toma un cerrojo global y reserva memoria).
@@ -641,11 +647,17 @@ impl MainView {
     /// antes, sin UUID, lo toman de la pantalla que tienen si está conectada.
     /// No es una edición: no deja paso de deshacer.
     fn sync_displays(&mut self, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
         let ids = ::platform::cg::active_displays();
+        #[cfg(not(target_os = "macos"))]
+        let ids = devices::active_displays();
         if ids == self.displays_seen {
             return;
         }
+        #[cfg(target_os = "macos")]
         let displays: Vec<(u32, String)> = ids.iter().map(|&id| (id, ::platform::cg::display_uuid(id))).collect();
+        #[cfg(not(target_os = "macos"))]
+        let displays: Vec<(u32, String)> = ids.iter().map(|&id| (id, devices::display_uuid(id))).collect();
         self.displays_seen = ids;
         let mut changed = false;
         for source in self.config.scenes.iter_mut().flat_map(|s| &mut s.sources) {
@@ -1419,6 +1431,7 @@ impl MainView {
     }
 
     /// Abre `live_pages` en una ventana nueva de Helium.
+    #[cfg(target_os = "macos")]
     fn open_live_pages(&self, window: &mut Window, cx: &mut Context<Self>) {
         let pages = self.live_pages(cx);
         if pages.is_empty() {
@@ -1813,7 +1826,10 @@ impl Render for Shell {
             }))
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
                 let m = ev.modifiers;
+                #[cfg(target_os = "macos")]
                 let only_cmd = m.platform && !(m.shift || m.alt || m.control);
+                #[cfg(not(target_os = "macos"))]
+                let only_cmd = m.control && !(m.shift || m.alt || m.platform);
                 this.dock.update(cx, |dock, cx| dock.set_scene_hints(only_cmd, cx));
             }))
             .on_action(on(main, |m, _: &OpenSettings, window, cx| settings::open(m, window, cx)))
@@ -2001,6 +2017,11 @@ impl Render for TopBar {
                 .child(div().size(px(7.)).rounded_full().bg(color))
                 .child(label)
         };
+        #[cfg(target_os = "macos")]
+        let app_title = div().font_bold().text_sm().child("Emite");
+        // Sin barra de menús del sistema, el nombre de la app abre los menús.
+        #[cfg(not(target_os = "macos"))]
+        let app_title = super::windows::app_title(cx);
         TitleBar::new()
             .h(px(TOP_HEIGHT))
             .bg(theme.title_bar)
@@ -2009,7 +2030,7 @@ impl Render for TopBar {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().font_bold().text_sm().child("Emite"))
+                    .child(app_title)
                     .child(div().text_color(theme.muted_foreground).text_xs().child("/"))
                     .child(div().text_sm().text_color(theme.muted_foreground).child(m.config.active_scene().name.clone())),
             )
@@ -2104,7 +2125,7 @@ impl Render for TopBar {
                                     .ghost()
                                     .small()
                                     .icon(lucide("undo-2"))
-                                    .tooltip(tr("Deshacer (⌘Z)", "Undo (⌘Z)"))
+                                    .tooltip(super::mac_or(tr("Deshacer (⌘Z)", "Undo (⌘Z)"), tr("Deshacer (Ctrl+Z)", "Undo (Ctrl+Z)")))
                                     .disabled(!m.can_undo())
                                     .on_click(on(&main, |m, _: &ClickEvent, _, cx| m.undo(cx))),
                             )
@@ -2113,7 +2134,7 @@ impl Render for TopBar {
                                     .ghost()
                                     .small()
                                     .icon(lucide("redo-2"))
-                                    .tooltip(tr("Rehacer (⇧⌘Z)", "Redo (⇧⌘Z)"))
+                                    .tooltip(super::mac_or(tr("Rehacer (⇧⌘Z)", "Redo (⇧⌘Z)"), tr("Rehacer (Ctrl+Mayús+Z)", "Redo (Ctrl+Shift+Z)")))
                                     .disabled(!m.can_redo())
                                     .on_click(on(&main, |m, _: &ClickEvent, _, cx| m.redo(cx))),
                             ),
@@ -2123,7 +2144,7 @@ impl Render for TopBar {
                             .ghost()
                             .small()
                             .icon(IconName::Settings)
-                            .tooltip(tr("Ajustes (⌘,)", "Settings (⌘,)"))
+                            .tooltip(super::mac_or(tr("Ajustes (⌘,)", "Settings (⌘,)"), tr("Ajustes (Ctrl+,)", "Settings (Ctrl+,)")))
                             .on_click(on(&main, |m, _: &ClickEvent, window, cx| settings::open(m, window, cx))),
                     )),
             )
@@ -2477,7 +2498,10 @@ impl Render for PreviewView {
                             move |_, rects, window, cx| {
                                 for (canvas, rect) in &rects {
                                     if let Some((_, frame)) = frames.iter().find(|(c, _)| c == canvas) {
+                                        #[cfg(target_os = "macos")]
                                         window.paint_surface(*rect, frame.0.clone());
+                                        #[cfg(not(target_os = "macos"))]
+                                        windows::paint_frame(window, *rect, frame);
                                     }
                                 }
                                 if rects.len() > 1 {
@@ -3192,7 +3216,7 @@ impl Dock {
                 )
                 .child(div().flex_1().min_w_0().truncate().text_sm().child(scene.name.clone()))
                 .when(self.scene_hints && ix < 9, |el| {
-                    el.child(div().text_xs().text_color(theme.muted_foreground).child(format!("⌘{}", ix + 1)))
+                    el.child(div().text_xs().text_color(theme.muted_foreground).child(format!("{}{}", super::mac_or("⌘", "Ctrl+"), ix + 1)))
                 })
                 .context_menu({
                     let weak = main.downgrade();
@@ -3574,10 +3598,10 @@ impl Dock {
                     .text_xs()
                     .text_color(theme.muted_foreground)
                     .truncate()
-                    .child(tr(
+                    .child(super::mac_or(tr(
                         "Todo lo que suena en el Mac (excepto Emite)",
                         "Everything playing on the Mac (except Emite)",
-                    ))
+                    ), tr("Todo lo que suena en el equipo", "Everything playing on the computer")))
                     .into_any_element(),
                 audio.system_enabled,
                 audio.system_muted,

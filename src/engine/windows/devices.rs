@@ -65,6 +65,18 @@ pub fn main_display_id() -> u32 {
     0
 }
 
+/// Pantallas conectadas, como `platform::cg::active_displays` en macOS: la
+/// interfaz las sigue para rehacer las capturas cuando cambian.
+pub fn active_displays() -> Vec<u32> {
+    Vec::new()
+}
+
+/// Identificador estable de una pantalla (vacío si no se sabe), como
+/// `platform::cg::display_uuid` en macOS.
+pub fn display_uuid(_id: u32) -> String {
+    String::new()
+}
+
 pub fn list_cameras() -> Vec<DeviceInfo> {
     Vec::new()
 }

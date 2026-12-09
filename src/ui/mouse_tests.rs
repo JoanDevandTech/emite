@@ -1,7 +1,9 @@
 //! Interacción real con el ratón: los eventos pasan por el hit-testing y el
 //! despacho de GPUI, igual que en la app, sobre una ventana headless.
 
-use super::main_view::{HOLD_TO_TOGGLE, Shell};
+use super::main_view::Shell;
+#[cfg(target_os = "macos")]
+use super::main_view::HOLD_TO_TOGGLE;
 use crate::config::{Canvas, Config, Source, SourceKind};
 use gpui_kit::{
     AppContext as _, Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext,
@@ -103,13 +105,14 @@ fn dragging_in_the_preview_selects_moves_and_resizes(cx: &mut TestAppContext) {
     main.update(&mut cx, |m, _| m.engine.shutdown());
 }
 
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn stream_shortcut_starts_and_stops_the_broadcast(cx: &mut TestAppContext) {
     use crate::config::{Destination, Platform};
     cx.update(|cx| {
         gpui_kit::init(cx);
         cx.set_reduce_motion(true);
-        cx.bind_keys([gpui_kit::KeyBinding::new("cmd-shift-s", super::ToggleStream, None)]);
+        cx.bind_keys([gpui_kit::KeyBinding::new(super::keys("cmd-shift-s"), super::ToggleStream, None)]);
     });
     let (mut config, _) = config_with_box();
     config.video.width = 640;
@@ -135,13 +138,14 @@ fn stream_shortcut_starts_and_stops_the_broadcast(cx: &mut TestAppContext) {
     .unwrap();
 
     let mut cx = VisualTestContext::from_window(handle, cx);
-    cx.simulate_keystrokes("cmd-shift-s");
+    cx.simulate_keystrokes(super::keys("cmd-shift-s"));
     main.read_with(&cx, |m, _| assert!(m.engine.is_streaming(), "⇧⌘S debe iniciar la transmisión"));
-    cx.simulate_keystrokes("cmd-shift-s");
+    cx.simulate_keystrokes(super::keys("cmd-shift-s"));
     main.read_with(&cx, |m, _| assert!(!m.engine.is_streaming(), "⇧⌘S de nuevo la detiene"));
     main.update(&mut cx, |m, _| m.engine.shutdown());
 }
 
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 #[cfg_attr(not(debug_assertions), ignore = "los selectores de depuración sólo existen en debug")]
 fn holding_the_stream_button_starts_and_stops_the_broadcast(cx: &mut TestAppContext) {
