@@ -30,6 +30,9 @@ pub fn run(args: &[String]) -> i32 {
     }
     if args.iter().any(|a| a == "--software") {
         config.output.encoder = EncoderKind::H264Software;
+        // La grabación usa el codificador del directo: sin destinos, si no, el
+        // H.264 por software no llegaría a codificar nada.
+        config.output.record_quality = crate::config::RecordQuality::SameAsStream;
     }
     let secs: u64 = args
         .iter()

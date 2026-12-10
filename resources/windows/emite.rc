@@ -1,0 +1,3 @@
+// Recursos del .exe de Windows (los compila build.rs). GPUI usa el icono de id 1
+// también para la ventana y la barra de tareas.
+1 ICON "AppIcon.ico"

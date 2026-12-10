@@ -274,12 +274,17 @@ impl Capture {
                 Target::Window(id) => interop.CreateForWindow(HWND(*id as _))?,
             }
         };
+        Self::start_item(gpu, &item, cursor, sink)
+    }
+
+    /// Captura un elemento ya creado (el visual de una página web, en `web`).
+    pub(crate) fn start_item(gpu: &Gpu, item: &GraphicsCaptureItem, cursor: bool, sink: FrameSink) -> windows::core::Result<Capture> {
         let dxgi: IDXGIDevice = gpu.device().cast()?;
         // SAFETY: dispositivo DXGI válido del mismo proceso.
         let d3d: IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi)? }.cast()?;
         let size = item.Size()?;
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&d3d, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size)?;
-        let session = pool.CreateCaptureSession(&item)?;
+        let session = pool.CreateCaptureSession(item)?;
         let _ = session.SetIsCursorCaptureEnabled(cursor);
         let _ = session.SetIsBorderRequired(false);
         let _ = session.SetMinUpdateInterval(TimeSpan { Duration: 10_000 });

@@ -1,6 +1,8 @@
 //! Gemelo de `video_encoder` en Windows: H.264 y HEVC por hardware con el MFT de
 //! Media Foundation de la GPU del compositor (NVENC, AMF o Quick Sync), a partir
-//! de las texturas NV12 que dibuja el compositor, sin pasar por la CPU.
+//! de las texturas NV12 que dibuja el compositor, sin pasar por la CPU. El H.264
+//! por software usa el MFT de Microsoft, que codifica en la CPU (ver `platform::mft`;
+//! adaptado del port de jonathanmanchego, rama `windows-port`).
 //!
 //! El MFT entrega Annex B (códigos de inicio, con AUD y los conjuntos de
 //! parámetros en cada fotograma clave). FLV, RTMP y MP4 esperan AVCC/HVCC: aquí
@@ -311,15 +313,6 @@ impl VideoEncoder {
         keyframes: Arc<KeyframeClock>,
     ) -> Result<Self> {
         let hevc = cfg.kind.is_hevc();
-        if cfg.kind == EncoderKind::H264Software {
-            bail!(
-                "{}",
-                tr(
-                    "No se pudo crear el codificador H.264 por software: en Windows sólo hay codificación por hardware; elige H.264 o HEVC por hardware en Ajustes.",
-                    "Could not create the software H.264 encoder: on Windows only hardware encoding is available; choose hardware H.264 or HEVC in Settings."
-                )
-            );
-        }
         let Some(gpu) = platform::d3d::Gpu::shared() else {
             bail!("{}", tr("No se pudo crear el codificador: no hay GPU con Direct3D 11", "Could not create the encoder: there is no Direct3D 11 GPU"));
         };
@@ -341,6 +334,7 @@ impl VideoEncoder {
                 H264Profile::Main => 77,
                 H264Profile::High => 100,
             }),
+            software: cfg.kind == EncoderKind::H264Software,
         };
         let encoder = platform::mft::Encoder::new(&gpu, &mft_cfg).map_err(|e| {
             anyhow::anyhow!("{}", trf!("No se pudo crear el codificador {}: {}", "Could not create the {} encoder: {}", cfg.kind.label(), e))
@@ -359,9 +353,9 @@ impl VideoEncoder {
         })
     }
 
-    /// Siempre por hardware: Media Foundation sólo da aquí MFT de la GPU.
+    /// Por hardware salvo el H.264 por software (el MFT de Microsoft, en la CPU).
     pub fn hardware(&self) -> Option<bool> {
-        Some(true)
+        Some(self.cfg.kind != EncoderKind::H264Software)
     }
 
     pub fn bitrate_kbps(&self) -> u32 {
