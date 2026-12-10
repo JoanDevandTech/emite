@@ -1,4 +1,4 @@
-# Compila y empaqueta Emite para Windows con la versión de Cargo.toml:
+﻿# Compila y empaqueta Emite para Windows con la versión de Cargo.toml:
 #
 #   dist\Emite-X.Y.Z-windows-x64.zip            la app portable
 #   dist\Emite-X.Y.Z-windows-x64-setup.exe      el instalador (si está Inno Setup 6)
