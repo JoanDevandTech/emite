@@ -16,6 +16,17 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=-Wl,-sectcreate,__TEXT,__info_plist,{}", plist.display());
     }
 
+    // El icono del .exe, que GPUI usa también para la ventana y la barra de tareas.
+    // Necesita el rc.exe del Windows SDK (lo instala Visual Studio con «Desarrollo
+    // para el escritorio con C++»). Adaptado del port de jonathanmanchego.
+    #[cfg(windows)]
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let rc = root.join("resources/windows/emite.rc");
+        println!("cargo:rerun-if-changed={}", rc.display());
+        println!("cargo:rerun-if-changed={}", root.join("resources/windows/AppIcon.ico").display());
+        embed_resource::compile(&rc, embed_resource::NONE).manifest_optional().expect("resources/windows/emite.rc");
+    }
+
     // Lo que ya viene en el entorno manda sobre `.env.local`. Si el archivo no
     // existe no se vigila (Cargo recompilaría siempre): tras crearlo, `touch build.rs`.
     for key in BUILD_SETTINGS {
