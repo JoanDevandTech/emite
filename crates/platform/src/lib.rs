@@ -92,6 +92,9 @@ pub mod wasapi;
 #[path = "windows/wgc.rs"]
 pub mod wgc;
 #[cfg(windows)]
+#[path = "windows/web.rs"]
+pub mod web;
+#[cfg(windows)]
 #[path = "windows/text.rs"]
 pub mod text;
 #[cfg(windows)]
