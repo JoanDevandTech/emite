@@ -23,6 +23,8 @@ windows-numerics = "=0.3.1"
 # Las que usa `windows` 0.62.2 (vistas y operaciones de WinRT, para Windows ML).
 windows-collections = "=0.3.2"
 windows-future = "=0.3.2"
+# Fuente de navegador (WebView2). La 0.39 usa la misma `windows` 0.62.
+webview2-com = "0.39"
 windows = { version = "=0.62.2", features = [
     "AI_MachineLearning",
     "Foundation",
@@ -48,9 +50,12 @@ windows = { version = "=0.62.2", features = [
     "Win32_Media_KernelStreaming",
     "Win32_Media_MediaFoundation",
     "Storage_Streams",
+    "System",
+    "UI_Composition",
     "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_LibraryLoader",
     "Win32_System_Ole",
     "Win32_System_Performance",
     "Win32_System_Threading",
