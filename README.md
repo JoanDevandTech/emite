@@ -19,10 +19,10 @@ Emite runs on macOS, like the project it comes from, and now also on Windows 10 
 
 - [x] Fork with its own name, icon and CI
 - [x] Platform-neutral core: the code compiles on Windows and the UI opens
-- [x] Windows engine: Direct3D 11 compositor, screen and window capture (Windows.Graphics.Capture), microphone and system audio (WASAPI), hardware H.264 and HEVC (Media Foundation, NVENC on NVIDIA) and AAC, recording and RTMP streaming
+- [x] Windows engine: Direct3D 11 compositor, screen and window capture (Windows.Graphics.Capture), microphone and system audio (WASAPI), hardware H.264 and HEVC (Media Foundation, NVENC on NVIDIA), software H.264 on the CPU (Microsoft's Media Foundation encoder) and AAC, recording and RTMP streaming
 - [x] The other sources: cameras (including DirectShow virtual cameras such as NVIDIA Broadcast and OBS Virtual Camera), text, images, chat, Twitch alerts, countdowns, video files
 - [x] Camera background blur and removal without a green screen (Windows ML on the GPU), and GPU usage in the GPU panel
-- [ ] Browser sources (WebView2), an installer, and the H.264 software encoder
+- [ ] Browser sources (WebView2) and an installer
 
 ### On Windows
 
