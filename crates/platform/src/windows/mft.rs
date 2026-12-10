@@ -9,15 +9,22 @@
 //! El MFT es asíncrono: pide entrada y avisa de salida con eventos. `encode`
 //! entrega un fotograma y recoge lo que ya esté listo; los paquetes llegan con
 //! unos milisegundos de retraso (una salida por entrada, sin reordenar).
+//!
+//! Con `software`, H.264 por CPU con el MFT de Microsoft (`CLSID_MSH264EncoderMFT`):
+//! es síncrono y lee memoria del sistema, así que cada textura se baja a la CPU
+//! con una textura de paso (staging) que se reutiliza. Adaptado del port de
+//! jonathanmanchego (github.com/jonathanmanchego/midulive, rama `windows-port`,
+//! `crates/platform/src/windows/mf.rs`), GPL como este.
 
 use std::mem::ManuallyDrop;
 use std::ptr::null_mut;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{S_OK, VARIANT_TRUE};
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+use windows::Win32::Graphics::Direct3D11::*;
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_NV12, DXGI_SAMPLE_DESC};
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::Variant::{VARIANT, VT_BOOL, VT_UI4};
 use windows::core::{GUID, Interface};
 
@@ -39,6 +46,8 @@ pub struct EncoderConfig {
     pub quality: Option<u32>,
     /// Perfil H.264: 66 baseline, 77 main, 100 high. `None`: el del MFT.
     pub h264_profile: Option<u32>,
+    /// H.264 por software (MFT de Microsoft, en la CPU) en vez del de la GPU.
+    pub software: bool,
 }
 
 /// Un fotograma comprimido en Annex B (códigos de inicio), con los conjuntos de
@@ -52,11 +61,15 @@ pub struct Packet {
 }
 
 pub struct Encoder {
-    activate: IMFActivate,
+    /// `None` en el de software (se crea directamente con su CLSID).
+    activate: Option<IMFActivate>,
     mft: IMFTransform,
-    events: IMFMediaEventGenerator,
+    /// Sólo el MFT asíncrono de hardware genera eventos.
+    events: Option<IMFMediaEventGenerator>,
     codec: Option<ICodecAPI>,
-    _manager: IMFDXGIDeviceManager,
+    _manager: Option<IMFDXGIDeviceManager>,
+    /// Software: de dónde se bajan los fotogramas a la CPU.
+    software: Option<Readback>,
     input_id: u32,
     output_id: u32,
     /// Peticiones de entrada del MFT que aún no se han atendido.
@@ -66,10 +79,78 @@ pub struct Encoder {
     started: bool,
 }
 
-// SAFETY: el MFT asíncrono de hardware y los objetos de Media Foundation que se
-// guardan son libres de hilos (MTA); el codificador se usa desde un solo hilo a la vez
-// porque todas sus operaciones piden `&mut self`.
+// SAFETY: el MFT asíncrono de hardware, el síncrono de software (modelo «Both») y
+// los objetos de Media Foundation y D3D11 que se guardan admiten llamadas desde
+// cualquier hilo (MTA; el dispositivo tiene la protección multihilo); el codificador
+// se usa desde un solo hilo a la vez porque todas sus operaciones piden `&mut self`.
 unsafe impl Send for Encoder {}
+
+/// Copia de las texturas NV12 a memoria del sistema para el MFT de software.
+struct Readback {
+    gpu: Gpu,
+    /// Textura de paso (staging) con su tamaño; se rehace si cambia.
+    staging: Option<(ID3D11Texture2D, u32, u32)>,
+}
+
+impl Readback {
+    /// Baja `frame` (NV12) a un búfer de Media Foundation con las filas seguidas:
+    /// alto filas de luma y alto/2 de croma, de `ancho` bytes cada una.
+    fn download(&mut self, frame: &Texture) -> Result<IMFMediaBuffer, String> {
+        let (w, h) = (frame.width(), frame.height());
+        if !frame.is_nv12() || w % 2 != 0 || h % 2 != 0 {
+            return Err(format!("el codificador por software espera NV12 de tamaño par, no {w}x{h}"));
+        }
+        // SAFETY: la textura de paso tiene el tamaño y formato de `frame`; el mapa se
+        // lee dentro de sus límites (`RowPitch` por fila, alto + alto/2 filas) y el
+        // búfer de destino tiene exactamente `ancho` bytes por fila de esas filas.
+        unsafe {
+            if self.staging.as_ref().is_none_or(|(_, sw, sh)| (*sw, *sh) != (w, h)) {
+                let desc = D3D11_TEXTURE2D_DESC {
+                    Width: w,
+                    Height: h,
+                    MipLevels: 1,
+                    ArraySize: 1,
+                    Format: DXGI_FORMAT_NV12,
+                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                    Usage: D3D11_USAGE_STAGING,
+                    BindFlags: 0,
+                    CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+                    MiscFlags: 0,
+                };
+                let mut staging = None;
+                self.gpu.device().CreateTexture2D(&desc, None, Some(&mut staging)).map_err(|e| err(e, "textura de paso"))?;
+                self.staging = staging.map(|t| (t, w, h));
+            }
+            let (staging, _, _) = self.staging.as_ref().ok_or("sin textura de paso")?;
+            let (w, h) = (w as usize, h as usize);
+            let len = w * h * 3 / 2;
+            let buffer = MFCreateMemoryBuffer(len as u32).map_err(|e| err(e, "búfer"))?;
+            let mut dst = null_mut();
+            buffer.Lock(&mut dst, None, None).map_err(|e| err(e, "Lock"))?;
+            let copied = {
+                let ctx = self.gpu.context();
+                let _guard = self.gpu.lock_draw();
+                ctx.CopyResource(staging, &frame.texture);
+                let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+                match ctx.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut map)) {
+                    Ok(()) => {
+                        let (src, pitch) = (map.pData.cast::<u8>().cast_const(), map.RowPitch as usize);
+                        for row in 0..h + h / 2 {
+                            std::ptr::copy_nonoverlapping(src.add(row * pitch), dst.add(row * w), w);
+                        }
+                        ctx.Unmap(staging, 0);
+                        Ok(())
+                    }
+                    Err(e) => Err(err(e, "Map")),
+                }
+            };
+            let _ = buffer.Unlock();
+            copied?;
+            buffer.SetCurrentLength(len as u32).map_err(|e| err(e, "longitud"))?;
+            Ok(buffer)
+        }
+    }
+}
 
 fn err(e: windows::core::Error, what: &str) -> String {
     format!("{what}: {}", e.message())
@@ -194,28 +275,48 @@ pub fn startup() {
 impl Encoder {
     pub fn new(gpu: &Gpu, cfg: &EncoderConfig) -> Result<Encoder, String> {
         startup();
-        let activate = find(gpu.luid(), cfg.hevc).ok_or_else(|| {
-            format!("no hay codificador {} por hardware en «{}»", if cfg.hevc { "HEVC" } else { "H.264" }, gpu.name())
-        })?;
+        if cfg.software && cfg.hevc {
+            return Err("sólo hay H.264 por software".into());
+        }
+        let activate = if cfg.software {
+            None
+        } else {
+            Some(find(gpu.luid(), cfg.hevc).ok_or_else(|| {
+                format!("no hay codificador {} por hardware en «{}»", if cfg.hevc { "HEVC" } else { "H.264" }, gpu.name())
+            })?)
+        };
         // SAFETY: llamadas FFI en el orden que exige un MFT asíncrono: desbloquear,
-        // gestor D3D, salida, entrada y arranque.
+        // gestor D3D, salida, entrada y arranque. El síncrono de software no lleva
+        // desbloqueo ni gestor D3D.
         unsafe {
-            let name = {
-                let mut p = windows::core::PWSTR::null();
-                let mut len = 0;
-                match activate.GetAllocatedString(&MFT_FRIENDLY_NAME_Attribute, &mut p, &mut len) {
-                    Ok(()) => {
-                        let s = p.to_string().unwrap_or_default();
-                        CoTaskMemFree(Some(p.0.cast()));
-                        s
-                    }
-                    Err(_) => String::from("MFT"),
+            let (mft, name): (IMFTransform, String) = match &activate {
+                Some(activate) => {
+                    let mut p = windows::core::PWSTR::null();
+                    let mut len = 0;
+                    let name = match activate.GetAllocatedString(&MFT_FRIENDLY_NAME_Attribute, &mut p, &mut len) {
+                        Ok(()) => {
+                            let s = p.to_string().unwrap_or_default();
+                            CoTaskMemFree(Some(p.0.cast()));
+                            s
+                        }
+                        Err(_) => String::from("MFT"),
+                    };
+                    (activate.ActivateObject().map_err(|e| err(e, "ActivateObject"))?, name)
                 }
+                None => (
+                    CoCreateInstance(&CLSID_MSH264EncoderMFT, None, CLSCTX_INPROC_SERVER)
+                        .map_err(|e| err(e, "H.264 por software de Microsoft"))?,
+                    String::from("Microsoft H.264 Encoder MFT (software)"),
+                ),
             };
-            let mft: IMFTransform = activate.ActivateObject().map_err(|e| err(e, "ActivateObject"))?;
-            let attributes = mft.GetAttributes().map_err(|e| err(e, "GetAttributes"))?;
-            attributes.SetUINT32(&MF_TRANSFORM_ASYNC_UNLOCK, 1).map_err(|e| err(e, "desbloqueo"))?;
-            if cfg.low_latency {
+            let attributes = mft.GetAttributes();
+            if activate.is_some() {
+                let attributes = attributes.as_ref().map_err(|e| err(e.clone(), "GetAttributes"))?;
+                attributes.SetUINT32(&MF_TRANSFORM_ASYNC_UNLOCK, 1).map_err(|e| err(e, "desbloqueo"))?;
+            }
+            if cfg.low_latency
+                && let Ok(attributes) = &attributes
+            {
                 let _ = attributes.SetUINT32(&MF_LOW_LATENCY, 1);
             }
             let codec = mft.cast::<ICodecAPI>().ok();
@@ -237,12 +338,17 @@ impl Encoder {
                     set(codec, &CODECAPI_AVLowLatencyMode, &variant_true());
                 }
             }
-            let mut token = 0u32;
-            let mut manager = None;
-            MFCreateDXGIDeviceManager(&mut token, &mut manager).map_err(|e| err(e, "MFCreateDXGIDeviceManager"))?;
-            let manager: IMFDXGIDeviceManager = manager.ok_or("MFCreateDXGIDeviceManager sin gestor")?;
-            manager.ResetDevice(gpu.device(), token).map_err(|e| err(e, "ResetDevice"))?;
-            mft.ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, manager.as_raw() as usize).map_err(|e| err(e, "SET_D3D_MANAGER"))?;
+            let manager = if cfg.software {
+                None
+            } else {
+                let mut token = 0u32;
+                let mut manager = None;
+                MFCreateDXGIDeviceManager(&mut token, &mut manager).map_err(|e| err(e, "MFCreateDXGIDeviceManager"))?;
+                let manager: IMFDXGIDeviceManager = manager.ok_or("MFCreateDXGIDeviceManager sin gestor")?;
+                manager.ResetDevice(gpu.device(), token).map_err(|e| err(e, "ResetDevice"))?;
+                mft.ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, manager.as_raw() as usize).map_err(|e| err(e, "SET_D3D_MANAGER"))?;
+                Some(manager)
+            };
             let (mut ins, mut outs) = ([0u32; 1], [0u32; 1]);
             let (input_id, output_id) = match mft.GetStreamIDs(&mut ins, &mut outs) {
                 Ok(()) => (ins[0], outs[0]),
@@ -253,13 +359,15 @@ impl Encoder {
                 .map_err(|e| err(e, "SetOutputType"))?;
             mft.SetInputType(input_id, &video_type(MFVideoFormat_NV12, cfg, false).map_err(|e| err(e, "tipo"))?, 0)
                 .map_err(|e| err(e, "SetInputType"))?;
-            let events: IMFMediaEventGenerator = mft.cast().map_err(|e| err(e, "eventos"))?;
+            let events: Option<IMFMediaEventGenerator> =
+                if cfg.software { None } else { Some(mft.cast().map_err(|e| err(e, "eventos"))?) };
             Ok(Encoder {
                 activate,
                 mft,
                 events,
                 codec,
                 _manager: manager,
+                software: cfg.software.then(|| Readback { gpu: gpu.clone(), staging: None }),
                 input_id,
                 output_id,
                 pending_input: 0,
@@ -296,10 +404,11 @@ impl Encoder {
     /// `timeout`) a que el MFT pida entrada. Devuelve los paquetes listos.
     fn pump(&mut self, need_input: bool, timeout: Duration, drained: &mut bool) -> Result<Vec<Packet>, String> {
         let mut packets = Vec::new();
+        let Some(events) = self.events.clone() else { return Ok(packets) };
         let deadline = Instant::now() + timeout;
         loop {
             // SAFETY: lectura de eventos sin espera de un generador válido.
-            let event = match unsafe { self.events.GetEvent(MF_EVENT_FLAG_NO_WAIT) } {
+            let event = match unsafe { events.GetEvent(MF_EVENT_FLAG_NO_WAIT) } {
                 Ok(event) => event,
                 Err(e) if e.code() == MF_E_NO_EVENTS_AVAILABLE => {
                     if !need_input || self.pending_input > 0 || *drained || Instant::now() > deadline {
@@ -365,7 +474,8 @@ impl Encoder {
                 Err(e) if e.code() == MF_E_TRANSFORM_STREAM_CHANGE => {
                     let t = self.mft.GetOutputAvailableType(self.output_id, 0).map_err(|e| err(e, "tipo"))?;
                     self.mft.SetOutputType(self.output_id, &t, 0).map_err(|e| err(e, "SetOutputType"))?;
-                    return Ok(None);
+                    // El síncrono no avisa con otro evento: se pide la salida otra vez.
+                    return if self.software.is_some() { self.output() } else { Ok(None) };
                 }
                 Err(e) if e.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => return Ok(None),
                 Err(e) => return Err(err(e, "ProcessOutput")),
@@ -388,6 +498,9 @@ impl Encoder {
     pub fn encode(&mut self, frame: &Texture, pts: i64, keyframe: bool) -> Result<Vec<Packet>, String> {
         startup();
         self.start()?;
+        if self.software.is_some() {
+            return self.encode_software(frame, pts, keyframe);
+        }
         let mut drained = false;
         let mut packets = self.pump(true, Duration::from_millis(500), &mut drained)?;
         if self.pending_input == 0 {
@@ -414,8 +527,53 @@ impl Encoder {
         Ok(packets)
     }
 
+    /// El MFT de software es síncrono: entra el fotograma, ya en memoria del
+    /// sistema, y sale todo lo que tenga listo.
+    fn encode_software(&mut self, frame: &Texture, pts: i64, keyframe: bool) -> Result<Vec<Packet>, String> {
+        let buffer = self.software.as_mut().ok_or("sin copia a la CPU")?.download(frame)?;
+        if keyframe && let Some(codec) = &self.codec {
+            set(codec, &CODECAPI_AVEncVideoForceKeyFrame, &variant_u32(1));
+        }
+        let mut packets = Vec::new();
+        // SAFETY: la muestra lleva su propia referencia al búfer, que es memoria nuestra.
+        unsafe {
+            let sample = MFCreateSample().map_err(|e| err(e, "MFCreateSample"))?;
+            sample.AddBuffer(&buffer).map_err(|e| err(e, "AddBuffer"))?;
+            sample.SetSampleTime(pts).map_err(|e| err(e, "tiempo"))?;
+            sample.SetSampleDuration(self.duration).map_err(|e| err(e, "duración"))?;
+            loop {
+                match self.mft.ProcessInput(self.input_id, &sample, 0) {
+                    Ok(()) => break,
+                    // Aún tiene salida sin recoger: se recoge y se vuelve a intentar.
+                    Err(e) if e.code() == MF_E_NOTACCEPTING => {
+                        let before = packets.len();
+                        packets.extend(self.drain()?);
+                        if packets.len() == before {
+                            return Err(err(e, "ProcessInput"));
+                        }
+                    }
+                    Err(e) => return Err(err(e, "ProcessInput")),
+                }
+            }
+        }
+        packets.extend(self.drain()?);
+        Ok(packets)
+    }
+
+    /// Todas las salidas que tenga listas el MFT síncrono.
+    fn drain(&mut self) -> Result<Vec<Packet>, String> {
+        let mut packets = Vec::new();
+        while let Some(packet) = self.output()? {
+            packets.push(packet);
+        }
+        Ok(packets)
+    }
+
     /// Recoge los paquetes que ya estén listos, sin entregar nada.
     pub fn poll(&mut self) -> Result<Vec<Packet>, String> {
+        if self.software.is_some() {
+            return if self.started { self.drain() } else { Ok(Vec::new()) };
+        }
         let mut drained = false;
         self.pump(false, Duration::ZERO, &mut drained)
     }
@@ -429,6 +587,10 @@ impl Encoder {
         unsafe {
             let _ = self.mft.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, self.input_id as usize);
             let _ = self.mft.ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
+        }
+        if self.software.is_some() {
+            self.started = false;
+            return self.drain().unwrap_or_default();
         }
         let mut drained = false;
         let mut packets = Vec::new();
@@ -460,7 +622,9 @@ impl Drop for Encoder {
             if let Ok(shutdown) = self.mft.cast::<IMFShutdown>() {
                 let _ = shutdown.Shutdown();
             }
-            let _ = self.activate.ShutdownObject();
+            if let Some(activate) = &self.activate {
+                let _ = activate.ShutdownObject();
+            }
         }
     }
 }
