@@ -15,27 +15,31 @@ Emite is an independent fork maintained by [JoanDevandTech](https://github.com/J
 
 ## Status
 
-Emite runs on macOS, like the project it comes from, and now also on Windows 10 and 11. The Windows port is usable for streaming and recording; a few pieces are still missing.
+Emite runs on macOS, like the project it comes from, and now also on Windows 10 and 11, with its own installer.
 
 - [x] Fork with its own name, icon and CI
 - [x] Platform-neutral core: the code compiles on Windows and the UI opens
-- [x] Windows engine: Direct3D 11 compositor, screen and window capture (Windows.Graphics.Capture), microphone and system audio (WASAPI), hardware H.264 and HEVC (Media Foundation, NVENC on NVIDIA), software H.264 on the CPU (Microsoft's Media Foundation encoder) and AAC, recording and RTMP streaming
+- [x] Windows engine: Direct3D 11 compositor, screen and window capture (Windows.Graphics.Capture), microphone and system audio without Emite's own sound (WASAPI process loopback), hardware H.264 and HEVC (Media Foundation, NVENC on NVIDIA), software H.264 on the CPU (Microsoft's Media Foundation encoder) and AAC, recording and RTMP streaming
 - [x] The other sources: cameras (including DirectShow virtual cameras such as NVIDIA Broadcast and OBS Virtual Camera), text, images, chat, Twitch alerts, countdowns, video files
 - [x] Camera background blur and removal without a green screen (Windows ML on the GPU), and GPU usage in the GPU panel
-- [ ] Browser sources (WebView2) and an installer
+- [x] Browser sources (WebView2, with transparency)
+- [x] Installer (Inno Setup, no admin rights needed) and the Emite icon on the executable, window and taskbar
+- [ ] CPU and memory figures in the status bar (they read 0 on Windows)
 
 ### On Windows
 
 What has been checked on a Windows 11 laptop (RTX 4060 + Radeon 680M):
 
 - Composition on the GPU at 1080p60, with masks, borders and shadows.
-- Recording to MP4 with NVENC (H.264 or HEVC) and AAC, with no dropped frames.
+- Recording to MP4 with NVENC (H.264 or HEVC) and AAC, with no dropped frames. With the software H.264 encoder, no dropped frames at 720p30 and 1080p30.
+- Browser sources: a solid page, a transparent page over the scene and a real website.
+- The installer: installs per user, shows up in Windows' installed apps with its uninstaller, and adds the shortcuts.
 - Camera background blur and removal at about 10 % of the GPU for the whole app, while NVIDIA Broadcast needed 40 % or more for its blur alone. Blurring costs no more than plain camera: the blurred copy is made from the same small frame the person model reads.
 - The release build opens as a normal window app, without a console.
 
 Not tested yet: streaming to a live RTMP server (it uses the same encoder and audio as recording), and unplugging a DirectShow camera while it is in use.
 
-Background removal (on which the blur builds) and the GPU usage counters are adapted from the Windows port by [DesiList753](https://github.com/DesiList753/midulive). The person model is [MediaPipe Selfie Segmentation](https://github.com/google-ai-edge/mediapipe) (Apache 2.0), converted to ONNX by [onnx-community](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape).
+Background removal (on which the blur builds), the GPU usage counters and browser sources are adapted from the Windows port by [DesiList753](https://github.com/DesiList753/midulive); the installer, the executable icon, process-loopback system audio and software H.264 from the one by [jonathanmanchego](https://github.com/jonathanmanchego/midulive). The person model is [MediaPipe Selfie Segmentation](https://github.com/google-ai-edge/mediapipe) (Apache 2.0), converted to ONNX by [onnx-community](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape).
 
 ## Features
 
@@ -62,7 +66,11 @@ git clone https://github.com/JoanDevandTech/emite && cd emite
 cargo run --release
 ```
 
-On Windows the release build is a single `target\release\midulive.exe`, with every resource inside. To install it, copy it anywhere (for example `%LOCALAPPDATA%\Programs\Emite\Emite.exe`) and make a shortcut to it.
+On Windows, `scripts\package.ps1` builds the release and leaves in `dist\` a portable zip and, if [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, an installer (`Emite-X.Y.Z-windows-x64-setup.exe`). Neither is signed, so SmartScreen warns the first time. Browser sources need the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/), already present on Windows 11.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1
+```
 
 Signing in to Twitch or YouTube needs your own app credentials in `.env.local`: see [Development](docs/DEVELOPMENT.md#platform-credentials).
 
