@@ -16,7 +16,8 @@ $name = "Emite-$version-windows-x64"
 $stage = 'dist\windows\Emite'
 
 # Sin Client ID de Twitch la app no podría iniciar sesión en Twitch: sólo se avisa.
-if (-not $env:MIDULIVE_TWITCH_CLIENT_ID -and -not (Select-String -Path .env.local -Pattern '^MIDULIVE_TWITCH_CLIENT_ID=.+' -Quiet -ErrorAction SilentlyContinue)) {
+$envLocal = (Test-Path .env.local) -and (Select-String -Path .env.local -Pattern '^MIDULIVE_TWITCH_CLIENT_ID=.+' -Quiet)
+if (-not $env:MIDULIVE_TWITCH_CLIENT_ID -and -not $envLocal) {
     Write-Warning 'Sin MIDULIVE_TWITCH_CLIENT_ID (en el entorno o en .env.local): el inicio de sesión de Twitch no funcionará.'
 }
 
