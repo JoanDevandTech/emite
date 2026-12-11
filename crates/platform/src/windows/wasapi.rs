@@ -385,51 +385,17 @@ impl Stream {
         // formato de mezcla se lee antes de liberarlo.
         unsafe {
             let _ = QueryPerformanceFrequency(&mut qpc_frequency);
-            // El audio del sistema, sin lo que suena el propio Emite (Windows 10 2004
-            // o posterior); si no se puede, el de toda la salida.
-            let own = if loopback {
-                process_loopback()
-                    .inspect_err(|e| log::warn!("WASAPI: sin loopback por proceso ({}): se captura toda la salida", e.message()))
-                    .ok()
-            } else {
-                None
+            let client: IAudioClient = device.Activate(CLSCTX_ALL, None).map_err(|e| fail("Activate", e))?;
+            let mix = client.GetMixFormat().map_err(|e| fail("GetMixFormat", e))?;
+            let format = parse_format(mix);
+            let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | if loopback { AUDCLNT_STREAMFLAGS_LOOPBACK } else { 0 };
+            let init = match format {
+                Ok(_) => client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, BUFFER_HNS, 0, mix, None),
+                Err(_) => Ok(()),
             };
-            let excludes_self = own.is_some();
-            let (client, format) = match own {
-                Some(client) => {
-                    // Este cliente no tiene formato de mezcla: se pide float estéreo a
-                    // 48 kHz y WASAPI convierte.
-                    let wave = WAVEFORMATEX {
-                        wFormatTag: 3, // WAVE_FORMAT_IEEE_FLOAT
-                        nChannels: 2,
-                        nSamplesPerSec: 48_000,
-                        nAvgBytesPerSec: 48_000 * 8,
-                        nBlockAlign: 8,
-                        wBitsPerSample: 32,
-                        cbSize: 0,
-                    };
-                    let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK
-                        | AUDCLNT_STREAMFLAGS_LOOPBACK
-                        | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
-                        | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-                    client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, BUFFER_HNS, 0, &wave, None).map_err(|e| fail("Initialize", e))?;
-                    (client, Format { rate: 48_000, channels: 2, sample: Sample::F32, block_align: 8 })
-                }
-                None => {
-                    let client: IAudioClient = device.Activate(CLSCTX_ALL, None).map_err(|e| fail("Activate", e))?;
-                    let mix = client.GetMixFormat().map_err(|e| fail("GetMixFormat", e))?;
-                    let format = parse_format(mix);
-                    let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | if loopback { AUDCLNT_STREAMFLAGS_LOOPBACK } else { 0 };
-                    let init = match format {
-                        Ok(_) => client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, BUFFER_HNS, 0, mix, None),
-                        Err(_) => Ok(()),
-                    };
-                    CoTaskMemFree(Some(mix as *const _));
-                    let format = format?;
-                    init.map_err(|e| fail("Initialize", e))?;
-                    (client, format)
-                }
-            };
+            CoTaskMemFree(Some(mix as *const _));
+            let format = format?;
+            init.map_err(|e| fail("Initialize", e))?;
             let event = Event(CreateEventW(None, false, false, None).map_err(|e| fail("CreateEvent", e))?);
             client.SetEventHandle(event.0).map_err(|e| fail("SetEventHandle", e))?;
             let capture: IAudioCaptureClient = client.GetService().map_err(|e| fail("IAudioCaptureClient", e))?;
@@ -442,12 +408,11 @@ impl Stream {
             };
             client.Start().map_err(|e| fail("Start", e))?;
             log::info!(
-                "WASAPI: {} «{name}» abierto ({} Hz, {} canales, {:?}){}",
+                "WASAPI: {} «{name}» abierto ({} Hz, {} canales, {:?})",
                 if loopback { "audio del sistema de" } else { "micrófono" },
                 format.rate,
                 format.channels,
-                format.sample,
-                if excludes_self { ", sin el propio Emite" } else { "" }
+                format.sample
             );
             Ok(Self { client, capture, silence, event, format, device_id, name, buffer: Vec::new(), qpc_frequency })
         }
@@ -528,62 +493,5 @@ impl Drop for Stream {
     fn drop(&mut self) {
         // SAFETY: cliente válido.
         let _ = unsafe { self.client.Stop() };
-    }
-}
-
-/// Avisa cuando termina la activación asíncrona del loopback por proceso.
-#[windows::core::implement(IActivateAudioInterfaceCompletionHandler)]
-struct Activated(std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>>);
-
-impl IActivateAudioInterfaceCompletionHandler_Impl for Activated_Impl {
-    fn ActivateCompleted(&self, _operation: windows::core::Ref<IActivateAudioInterfaceAsyncOperation>) -> windows::core::Result<()> {
-        if let Some(done) = self.0.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            let _ = done.send(());
-        }
-        Ok(())
-    }
-}
-
-/// Cliente de audio del «process loopback» que excluye a este proceso y a sus
-/// hijos: lo que suena en el equipo salvo el propio Emite. Adaptado del port a
-/// Windows de jonathanmanchego (<https://github.com/jonathanmanchego/midulive>,
-/// `crates/platform/src/windows/wasapi.rs`).
-fn process_loopback() -> windows::core::Result<IAudioClient> {
-    use windows::Win32::System::Com::BLOB;
-    use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
-    use windows::Win32::System::Variant::VT_BLOB;
-    use windows::core::{HRESULT, IUnknown, Interface};
-
-    let params = AUDIOCLIENT_ACTIVATION_PARAMS {
-        ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
-        Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
-            ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
-                TargetProcessId: std::process::id(),
-                ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
-            },
-        },
-    };
-    // El PROPVARIANT de `windows` llama a PropVariantClear al soltarse, que
-    // liberaría el blob (está en la pila): no se suelta.
-    let mut variant = std::mem::ManuallyDrop::new(PROPVARIANT::default());
-    let (tx, rx) = std::sync::mpsc::channel();
-    let handler: IActivateAudioInterfaceCompletionHandler = Activated(std::sync::Mutex::new(Some(tx))).into();
-    // SAFETY: el blob apunta a `params`, que vive hasta que termina la activación
-    // (se espera abajo; Windows copia los parámetros).
-    unsafe {
-        let inner = &mut variant.Anonymous.Anonymous;
-        inner.vt = VT_BLOB;
-        inner.Anonymous.blob =
-            BLOB { cbSize: size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>() as u32, pBlobData: &params as *const _ as *mut u8 };
-        let operation =
-            ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, &IAudioClient::IID, Some(&*variant), &handler)?;
-        if rx.recv_timeout(Duration::from_secs(5)).is_err() {
-            return Err(windows::core::Error::from_hresult(HRESULT(0x8000_000A_u32 as i32))); // E_PENDING
-        }
-        let mut result = HRESULT(0);
-        let mut client: Option<IUnknown> = None;
-        operation.GetActivateResult(&mut result, &mut client)?;
-        result.ok()?;
-        client.ok_or_else(|| windows::core::Error::from_hresult(HRESULT(0x8000_4005_u32 as i32)))?.cast()
     }
 }
