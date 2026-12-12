@@ -665,6 +665,50 @@ impl Twitch {
         true
     }
 
+    /// Crea un clip de Twitch con los últimos ~30 s del directo, copia su enlace
+    /// al portapapeles y lo avisa (también en el chat).
+    pub fn create_clip(&mut self, cx: &mut Context<Self>) {
+        let (Some(client), Some(user)) = (self.client.clone(), self.user.clone()) else {
+            self.toast(
+                Notification::warning(tr("Conecta tu cuenta de Twitch para crear clips", "Connect your Twitch account to create clips"))
+                    .title("Twitch"),
+                cx,
+            );
+            return;
+        };
+        let session = self.session;
+        cx.spawn(async move |this, cx| {
+            let result = blocking(move || client.create_clip(&user.id)).await;
+            this.update(cx, |this, cx| {
+                if this.session != session {
+                    return;
+                }
+                match result {
+                    Ok(id) => {
+                        this.sync_tokens(cx);
+                        let url = format!("https://clips.twitch.tv/{id}");
+                        log::info!("Clip de Twitch creado: {url}");
+                        cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
+                        this.push(Line::Notice(trf!("Clip creado: {url}", "Clip created: {url}")), cx);
+                        this.toast(
+                            Notification::success(trf!("Clip creado y enlace copiado: {url}", "Clip created, link copied: {url}"))
+                                .title("Twitch"),
+                            cx,
+                        );
+                    }
+                    Err(e) => {
+                        log::warn!("Clip de Twitch: {e:#}");
+                        this.toast(Notification::warning(format!("{e:#}")).title(tr("Clip de Twitch", "Twitch clip")), cx);
+                        this.api_error(e, cx);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn run_command(&mut self, command: Command, cx: &mut Context<Self>) {
         let (Some(client), Some(user)) = (self.client.clone(), self.user.clone()) else {
             self.push(Line::Error(tr("Vuelve a conectar Twitch para usar los comandos", "Reconnect Twitch to use commands").into()), cx);

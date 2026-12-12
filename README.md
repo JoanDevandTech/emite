@@ -19,7 +19,7 @@ Emite runs on macOS, like the project it comes from, and now also on Windows 10 
 
 - [x] Fork with its own name, icon and CI
 - [x] Platform-neutral core: the code compiles on Windows and the UI opens
-- [x] Windows engine: Direct3D 11 compositor, screen and window capture (Windows.Graphics.Capture), microphone and system audio without Emite's own sound (WASAPI process loopback), hardware H.264 and HEVC (Media Foundation, NVENC on NVIDIA), software H.264 on the CPU (Microsoft's Media Foundation encoder) and AAC, recording and RTMP streaming
+- [x] Windows engine: Direct3D 11 compositor, screen and window capture (Windows.Graphics.Capture), microphone and system audio (WASAPI), hardware H.264 and HEVC (Media Foundation, NVENC on NVIDIA), software H.264 on the CPU (Microsoft's Media Foundation encoder) and AAC, recording and RTMP streaming
 - [x] The other sources: cameras (including DirectShow virtual cameras such as NVIDIA Broadcast and OBS Virtual Camera), text, images, chat, Twitch alerts, countdowns, video files
 - [x] Camera background blur and removal without a green screen (Windows ML on the GPU), and GPU usage in the GPU panel
 - [x] Browser sources (WebView2, with transparency)
@@ -39,7 +39,7 @@ What has been checked on a Windows 11 laptop (RTX 4060 + Radeon 680M):
 
 Not tested yet: streaming to a live RTMP server (it uses the same encoder and audio as recording), and unplugging a DirectShow camera while it is in use.
 
-Background removal (on which the blur builds), the GPU usage counters and browser sources are adapted from the Windows port by [DesiList753](https://github.com/DesiList753/midulive); the installer, the executable icon, process-loopback system audio and software H.264 from the one by [jonathanmanchego](https://github.com/jonathanmanchego/midulive). The person model is [MediaPipe Selfie Segmentation](https://github.com/google-ai-edge/mediapipe) (Apache 2.0), converted to ONNX by [onnx-community](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape).
+Background removal (on which the blur builds), the GPU usage counters and browser sources are adapted from the Windows port by [DesiList753](https://github.com/DesiList753/midulive); the installer, the executable icon and software H.264 from the one by [jonathanmanchego](https://github.com/jonathanmanchego/midulive). The person model is [MediaPipe Selfie Segmentation](https://github.com/google-ai-edge/mediapipe) (Apache 2.0), converted to ONNX by [onnx-community](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape).
 
 ## Features
 

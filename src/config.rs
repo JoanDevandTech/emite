@@ -1686,6 +1686,8 @@ pub enum MouseAction {
     /// Inicia o pausa las cuentas atrás de la escena activa.
     ToggleCountdowns,
     ClearChatHighlight,
+    /// Clip de Twitch con los últimos ~30 s del directo.
+    CreateClip,
 }
 
 /// Cliente OAuth «App de escritorio» de Google Cloud, pegado en Ajustes → Emisión.

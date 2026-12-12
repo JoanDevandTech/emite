@@ -16,7 +16,7 @@ use super::youtube::YouTube;
 use super::{CopyItem, PasteItem, Redo, Undo};
 use super::{
     AppIcon, DeleteSelected, NudgeDown, NudgeLeft, NudgeRight, NudgeUp, OpenSettings, ShowAbout, ToggleRecord,
-    ToggleStream, ToggleChatPanel, ChatZoomIn, ChatZoomOut, format_bytes, format_clock, steady,
+    ToggleStream, ToggleChatPanel, ChatZoomIn, ChatZoomOut, CreateClip, format_bytes, format_clock, steady,
 };
 use super::{Scene1, Scene2, Scene3, Scene4, Scene5, Scene6, Scene7, Scene8, Scene9};
 use crate::config::{
@@ -910,7 +910,13 @@ impl MainView {
                     self.show_chat_highlight(None, cx);
                 }
             }
+            MouseAction::CreateClip => self.create_clip(cx),
         }
+    }
+
+    /// Clip de Twitch con los últimos ~30 s (botón, atajo o botón del ratón).
+    pub fn create_clip(&mut self, cx: &mut Context<Self>) {
+        self.twitch.update(cx, |twitch, cx| twitch.create_clip(cx));
     }
 
     /// Pulsación de un botón extra del ratón (llega del hilo del event tap).
@@ -1836,6 +1842,7 @@ impl Render for Shell {
             .on_action(on(main, |_, _: &ShowAbout, window, cx| super::about::open(window, cx)))
             .on_action(on(main, |m, _: &ToggleStream, window, cx| m.toggle_stream(window, cx)))
             .on_action(on(main, |m, _: &ToggleRecord, window, cx| m.toggle_record(window, cx)))
+            .on_action(on(main, |m, _: &CreateClip, _, cx| m.create_clip(cx)))
             .on_action(on(main, |m, _: &DeleteSelected, _, cx| m.delete_selected(cx)))
             .on_action(on(main, |m, _: &Undo, _, cx| m.undo(cx)))
             .on_action(on(main, |m, _: &Redo, _, cx| m.redo(cx)))
@@ -3886,6 +3893,28 @@ impl Dock {
                         window.push_notification(Notification::info(message), cx);
                     }));
                 body.child(div().w_full().debug_selector(|| "resync-stream".into()).child(resync))
+            })
+            // Clip de Twitch: sólo tiene sentido emitiendo a Twitch.
+            .when(streaming && m.config.destinations.iter().any(|d| d.enabled && d.platform == Platform::Twitch), |body| {
+                let connected = m.twitch.read(cx).user.is_some();
+                let clip = Button::new("create-clip")
+                    .w_full()
+                    .small()
+                    .outline()
+                    .icon(lucide("scissors"))
+                    .label(tr("Crear clip", "Create clip"))
+                    .tooltip(if connected {
+                        trf!(
+                            "Clip de Twitch con los últimos ~30 s; copia el enlace ({})",
+                            "Twitch clip of the last ~30 s; copies the link ({})",
+                            super::mac_or("⌘⇧C", "Ctrl+Mayús+C")
+                        )
+                    } else {
+                        tr("Conecta tu cuenta de Twitch para crear clips", "Connect your Twitch account to create clips").to_string()
+                    })
+                    .disabled(!connected)
+                    .on_click(on(main, |m, _: &ClickEvent, _, cx| m.create_clip(cx)));
+                body.child(clip)
             })
             .child(record)
             .child(div().w_full().debug_selector(|| "transition".into()).child(transition_menu))
