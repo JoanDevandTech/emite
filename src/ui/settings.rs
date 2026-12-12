@@ -1275,6 +1275,7 @@ fn mouse_actions(scenes: &[(u64, String)]) -> Vec<(String, MouseAction)> {
             MouseAction::ToggleCountdowns,
         ),
         (tr("Quitar el mensaje destacado del chat", "Clear the highlighted chat message").into(), MouseAction::ClearChatHighlight),
+        (tr("Crear un clip de Twitch", "Create a Twitch clip").into(), MouseAction::CreateClip),
     ]);
     out
 }

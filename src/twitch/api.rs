@@ -12,12 +12,13 @@ use serde::{Deserialize, Serialize};
 const AUTH: &str = "https://id.twitch.tv/oauth2";
 const HELIX: &str = "https://api.twitch.tv/helix";
 
-/// Permisos: clave de emisión, título/categoría/etiquetas, chat y los comandos
-/// de moderación del chat (Twitch los quitó del IRC y ahora van por la API).
+/// Permisos: clave de emisión, título/categoría/etiquetas, chat, los comandos
+/// de moderación del chat (Twitch los quitó del IRC y ahora van por la API) y
+/// crear clips.
 pub const SCOPES: &str = "channel:read:stream_key channel:manage:broadcast chat:read chat:edit \
     moderator:manage:banned_users moderator:manage:chat_messages moderator:manage:chat_settings \
     moderator:manage:announcements moderator:manage:shoutouts channel:manage:raids \
-    channel:manage:moderators channel:manage:vips channel:edit:commercial";
+    channel:manage:moderators channel:manage:vips channel:edit:commercial clips:edit";
 
 /// Permisos de `SCOPES` que no concede el token.
 pub fn missing_scopes(granted: &[String]) -> Vec<&'static str> {
@@ -317,6 +318,22 @@ impl Client {
         }
         let data: Data<Stream> = self.helix("GET", &format!("/streams?user_id={}", http::encode(user_id)), None)?.json()?;
         Ok(data.data.first().map(|s| s.viewer_count))
+    }
+
+    /// Crea un clip con los últimos ~30 s del directo en curso y devuelve su id.
+    /// Twitch lo termina de procesar unos segundos después; sin directo, falla.
+    pub fn create_clip(&self, broadcaster_id: &str) -> Result<String> {
+        #[derive(Deserialize)]
+        struct Clip {
+            id: String,
+        }
+        let data: Data<Clip> =
+            self.helix("POST", &format!("/clips?broadcaster_id={}", http::encode(broadcaster_id)), None)?.json()?;
+        data.data
+            .into_iter()
+            .next()
+            .map(|clip| clip.id)
+            .ok_or_else(|| anyhow!(tr("Twitch no devolvió el clip", "Twitch returned no clip")))
     }
 
     pub fn channel(&self, broadcaster_id: &str) -> Result<ChannelInfo> {
